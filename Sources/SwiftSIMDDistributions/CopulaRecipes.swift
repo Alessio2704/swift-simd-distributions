@@ -114,7 +114,7 @@ public enum CopulaRecipes {
         using backend: inout B
     ) -> [B.Value] {
         let n = choleskyRows.count
-        let indep = (0..<n).map { _ in backend.drawStandardNormal(for: .normal) }
+        let indep = (0..<n).map { _ in backend.drawStandardNormal() }
         return (0..<n).map { row in
             var terms: [B.Value] = []
             terms.reserveCapacity(row + 1)
@@ -142,10 +142,10 @@ public enum CopulaRecipes {
         let w = correlatedStandardNormals(choleskyRows: choleskyRows, using: &backend)
         switch copula {
         case .gaussian:
-            return w.map { B.normalCDF($0) }
+            return w.map { DistributionRecipes.standardNormalCDF($0, using: B.self) }
 
         case let .studentT(df):
-            let g = backend.drawStandardGamma(for: .studentT, shape: B.constant(0.5 * df))
+            let g = backend.drawStandardGamma(shape: B.constant(0.5 * df))
             let invScale = B.sqrt(B.div(B.constant(df), B.mul(B.constant(2.0), g)))
             let dfVal = B.constant(df)
             return w.map { wi in B.studentTCDF(B.mul(wi, invScale), df: dfVal) }
@@ -161,16 +161,16 @@ public enum CopulaRecipes {
     ) -> (B.Value, B.Value) {
         precondition(rho.isFinite && rho >= -1.0 && rho <= 1.0, "Correlation rho must be in -1...1 (got \(rho))")
         let rG = kind.toLatentCorrelation(rho)
-        let z0 = backend.drawStandardNormal(for: .normal)
+        let z0 = backend.drawStandardNormal()
         let z1: B.Value
         if rG == 1.0 {
             z1 = z0
         } else if rG == -1.0 {
             z1 = B.neg(z0)
         } else if rG == 0.0 {
-            z1 = backend.drawStandardNormal(for: .normal)
+            z1 = backend.drawStandardNormal()
         } else {
-            let z1Indep = backend.drawStandardNormal(for: .normal)
+            let z1Indep = backend.drawStandardNormal()
             let ortho = (Swift.max(0.0, 1.0 - rG * rG)).squareRoot()
             z1 = B.add(B.mul(B.constant(rG), z0), B.mul(B.constant(ortho), z1Indep))
         }
@@ -189,10 +189,13 @@ public enum CopulaRecipes {
         let (z0, z1) = bivariateStandardNormals(rho: rho, kind: kind, using: &backend)
         switch copula {
         case .gaussian:
-            return (B.normalCDF(z0), B.normalCDF(z1))
+            return (
+                DistributionRecipes.standardNormalCDF(z0, using: B.self),
+                DistributionRecipes.standardNormalCDF(z1, using: B.self)
+            )
 
         case let .studentT(df):
-            let g = backend.drawStandardGamma(for: .studentT, shape: B.constant(0.5 * df))
+            let g = backend.drawStandardGamma(shape: B.constant(0.5 * df))
             let invScale = B.sqrt(B.div(B.constant(df), B.mul(B.constant(2.0), g)))
             let dfVal = B.constant(df)
             return (

@@ -109,6 +109,12 @@ public struct DualXoshiro256StarStar: Sendable {
         rng1.jump()
     }
 
+    /// Generates a uniform Double in `[0, 1)`.
+    @inline(__always)
+    public mutating func nextUniform01() -> Double {
+        nextUniformSIMD2()[0]
+    }
+
     /// Generates 2 independent uniform Doubles in `[0, 1)`.
     @inline(__always)
     public mutating func nextUniformSIMD2() -> SIMD2<Double> {

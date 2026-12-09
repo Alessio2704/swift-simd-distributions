@@ -287,7 +287,7 @@ extension ScalarDistribution {
         max: Value?,
         using backend: inout B
     ) -> Value where B.Value == Value {
-        let u = backend.drawUniform01(for: id)
+        let u = backend.drawUniform01()
         return truncatedInvCDF(u: u, min: min, max: max, using: B.self)
     }
 

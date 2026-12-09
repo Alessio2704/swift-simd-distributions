@@ -32,7 +32,7 @@ extension DistributionRecipes {
         max: B.Value,
         using backend: inout B
     ) -> B.Value {
-        uniformFromUniform(min: min, max: max, drawUniform: { backend.drawUniform01(for: .uniform) }, using: B.self)
+        uniformFromUniform(min: min, max: max, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
     @inlinable
@@ -93,7 +93,7 @@ extension DistributionRecipes {
         using backend: inout B
     ) -> B.Value {
         normalFromStandardNormal(
-            mean: mean, std: std, drawNormal: { backend.drawStandardNormal(for: .normal) }, using: B.self)
+            mean: mean, std: std, drawNormal: { backend.drawStandardNormal() }, using: B.self)
     }
 
     @inlinable
@@ -117,6 +117,15 @@ extension DistributionRecipes {
         return B.select(valid, then: B.add(mean, B.mul(z, std)), else: B.constant(.nan))
     }
 
+    /// Evaluates the standard normal CDF `Phi(x) = 0.5 * erfc(-x / sqrt(2))`.
+    @inlinable
+    public static func standardNormalCDF<B: DistributionBackend>(
+        _ x: B.Value,
+        using _: B.Type
+    ) -> B.Value {
+        B.mul(B.constant(0.5), B.erfc(B.mul(B.neg(x), B.constant(0.5.squareRoot()))))
+    }
+
     @inlinable
     public static func normalCDF<B: DistributionBackend>(
         _ x: B.Value,
@@ -127,7 +136,7 @@ extension DistributionRecipes {
         let valid = B.and(B.isFinite(mean), isFiniteNonNegative(std, using: B.self))
         let nonZero = B.greaterThan(std, B.constant(0.0))
         let safeStd = B.select(nonZero, then: std, else: B.constant(1.0))
-        let cont = B.normalCDF(B.div(B.sub(x, mean), safeStd))
+        let cont = standardNormalCDF(B.div(B.sub(x, mean), safeStd), using: B.self)
         let degen = B.select(B.lessThan(x, mean), then: B.constant(0.0), else: B.constant(1.0))
         let raw = B.select(nonZero, then: cont, else: degen)
         return B.select(B.and(valid, B.equal(x, x)), then: raw, else: B.constant(.nan))
@@ -155,7 +164,7 @@ extension DistributionRecipes {
         using backend: inout B
     ) -> B.Value {
         triangularFromUniform(
-            min: min, mode: mode, max: max, drawUniform: { backend.drawUniform01(for: .triangular) }, using: B.self)
+            min: min, mode: mode, max: max, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
     @inlinable
@@ -262,8 +271,8 @@ extension DistributionRecipes {
             let scale = B.sub(max, min)
             let alpha = B.add(B.constant(1.0), B.mul(B.constant(4.0), B.div(B.sub(mode, min), scale)))
             let beta = B.add(B.constant(1.0), B.mul(B.constant(4.0), B.div(B.sub(max, mode), scale)))
-            let g1 = backend.drawStandardGamma(for: .pert, shape: alpha)
-            let g2 = backend.drawStandardGamma(for: .pert, shape: beta)
+            let g1 = backend.drawStandardGamma(shape: alpha)
+            let g2 = backend.drawStandardGamma(shape: beta)
             return B.add(min, B.mul(B.div(g1, B.add(g1, g2)), scale))
         }
 
@@ -282,8 +291,8 @@ extension DistributionRecipes {
             then: B.add(B.constant(1.0), B.mul(B.constant(4.0), B.div(B.sub(max, mode), safeScale))),
             else: B.constant(1.0)
         )
-        let g1 = backend.drawStandardGamma(for: .pert, shape: alpha)
-        let g2 = backend.drawStandardGamma(for: .pert, shape: beta)
+        let g1 = backend.drawStandardGamma(shape: alpha)
+        let g2 = backend.drawStandardGamma(shape: beta)
         let sampled = B.add(min, B.mul(B.div(g1, B.add(g1, g2)), B.sub(max, min)))
         return B.select(valid, then: B.select(nonDegenerate, then: sampled, else: min), else: B.constant(.nan))
     }
@@ -363,7 +372,7 @@ extension DistributionRecipes {
         using backend: inout B
     ) -> B.Value {
         logNormalFromStandardNormal(
-            mu: mu, sigma: sigma, drawNormal: { backend.drawStandardNormal(for: .logNormal) }, using: B.self)
+            mu: mu, sigma: sigma, drawNormal: { backend.drawStandardNormal() }, using: B.self)
     }
 
     @inlinable
@@ -399,7 +408,7 @@ extension DistributionRecipes {
         let safeX = B.select(posX, then: x, else: B.constant(1.0))
         let nonZero = B.greaterThan(sigma, B.constant(0.0))
         let safeSigma = B.select(nonZero, then: sigma, else: B.constant(1.0))
-        let cont = B.normalCDF(B.div(B.sub(B.log(safeX), mu), safeSigma))
+        let cont = standardNormalCDF(B.div(B.sub(B.log(safeX), mu), safeSigma), using: B.self)
         let degen = B.select(B.lessThan(safeX, B.exp(mu)), then: B.constant(0.0), else: B.constant(1.0))
         let posRes = B.select(nonZero, then: cont, else: degen)
         return B.select(valid, then: B.select(posX, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
@@ -440,8 +449,8 @@ extension DistributionRecipes {
         }
         let validDF = isFinitePositive(df, using: B.self)
         let safeDF = dfConst != nil ? df : B.select(validDF, then: df, else: B.constant(1.0))
-        let z = backend.drawStandardNormal(for: .studentT)
-        let g = backend.drawStandardGamma(for: .studentT, shape: B.mul(safeDF, B.constant(0.5)))
+        let z = backend.drawStandardNormal()
+        let g = backend.drawStandardGamma(shape: B.mul(safeDF, B.constant(0.5)))
         let t = B.div(z, B.sqrt(B.div(B.mul(B.constant(2.0), g), safeDF)))
         let raw = B.add(loc, B.mul(scale, t))
         if dfConst != nil, locConst != nil, scaleConst != nil { return raw }
@@ -525,8 +534,8 @@ extension DistributionRecipes {
         let valid = B.and(isFinitePositive(alpha, using: B.self), isFinitePositive(beta, using: B.self))
         let safeAlpha = alphaConst != nil ? alpha : B.select(valid, then: alpha, else: B.constant(1.0))
         let safeBeta = betaConst != nil ? beta : B.select(valid, then: beta, else: B.constant(1.0))
-        let g1 = backend.drawStandardGamma(for: .beta, shape: safeAlpha)
-        let g2 = backend.drawStandardGamma(for: .beta, shape: safeBeta)
+        let g1 = backend.drawStandardGamma(shape: safeAlpha)
+        let g2 = backend.drawStandardGamma(shape: safeBeta)
         let sampled = B.div(g1, B.add(g1, g2))
         if alphaConst != nil, betaConst != nil { return sampled }
         return B.select(valid, then: sampled, else: B.constant(.nan))
@@ -576,7 +585,7 @@ extension DistributionRecipes {
         if let scVal = scaleConst { precondition(scVal.isFinite && scVal > 0.0, "Gamma requires finite scale > 0") }
         let valid = B.and(isFinitePositive(shape, using: B.self), isFinitePositive(scale, using: B.self))
         let safeShape = shapeConst != nil ? shape : B.select(valid, then: shape, else: B.constant(1.0))
-        let g = backend.drawStandardGamma(for: .gamma, shape: safeShape)
+        let g = backend.drawStandardGamma(shape: safeShape)
         let sampled = B.mul(g, scale)
         if shapeConst != nil, scaleConst != nil { return sampled }
         return B.select(valid, then: sampled, else: B.constant(.nan))
@@ -626,7 +635,7 @@ extension DistributionRecipes {
         rate: B.Value,
         using backend: inout B
     ) -> B.Value {
-        exponentialFromUniform(rate: rate, drawUniform: { backend.drawUniform01(for: .exponential) }, using: B.self)
+        exponentialFromUniform(rate: rate, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
     @inlinable
@@ -695,7 +704,7 @@ extension DistributionRecipes {
             let safeAlpha =
                 B.constantValue(of: alpha) != nil
                 ? alpha : B.select(validCond, then: alpha, else: B.constant(1.0))
-            return backend.drawStandardGamma(for: .dirichlet, shape: safeAlpha)
+            return backend.drawStandardGamma(shape: safeAlpha)
         }
         var total = gammas[0]
         for g in gammas.dropFirst() {

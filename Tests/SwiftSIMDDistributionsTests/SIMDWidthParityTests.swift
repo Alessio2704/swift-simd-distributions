@@ -99,6 +99,115 @@ struct SIMDWidthParityTests {
         }
     }
 
+    @Test("Scalar Double overloads match SIMD2 lane 0 across samplers, special functions, quantiles, and copulas")
+    func verifyDoubleOverloadParity() {
+        for fn in SpecialFunctionID.allCases {
+            for x in [0.05, 0.25, 0.5, 0.75, 0.95, 1.5, -0.5, .nan] {
+                let d: Double
+                let v2: Double
+                switch fn {
+                case .normalCDF:
+                    d = SIMDDistributions.normalCDF(x)
+                    v2 = SIMDDistributions.normalCDF(SIMD2(repeating: x))[0]
+
+                case .standardNormalInvCDF:
+                    d = SIMDDistributions.standardNormalInvCDF(x)
+                    v2 = SIMDDistributions.standardNormalInvCDF(SIMD2(repeating: x))[0]
+
+                case .studentTCDF:
+                    d = SIMDDistributions.studentTCDF(x, df: 6.0)
+                    v2 = SIMDDistributions.studentTCDF(SIMD2(repeating: x), df: SIMD2(repeating: 6.0))[0]
+
+                case .regularizedLowerGamma:
+                    d = SIMDDistributions.regularizedLowerGamma(x: x, shape: 3.0)
+                    v2 =
+                        SIMDDistributions.regularizedLowerGamma(x: SIMD2(repeating: x), shape: SIMD2(repeating: 3.0))[0]
+
+                case .regularizedIncompleteBeta:
+                    d = SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: 2.0, beta: 5.0)
+                    v2 =
+                        SIMDDistributions.regularizedIncompleteBeta(
+                            x: SIMD2(repeating: x), alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))[0]
+                }
+                StatisticalHelpers.expectCloseOrNaN(d, v2, tolerance: 0.0)
+            }
+        }
+
+        for q in QuantilePrimitiveID.allCases {
+            for u in [0.01, 0.25, 0.5, 0.75, 0.99, .nan] {
+                let d: Double
+                let v2: Double
+                switch q {
+                case .gammaInvCDF:
+                    d = SIMDDistributions.gammaInvCDF(u: u, shape: 3.0)
+                    v2 = SIMDDistributions.gammaInvCDF(u: SIMD2(repeating: u), shape: SIMD2(repeating: 3.0))[0]
+
+                case .betaInvCDF:
+                    d = SIMDDistributions.betaInvCDF(u: u, alpha: 2.0, beta: 5.0)
+                    v2 =
+                        SIMDDistributions.betaInvCDF(
+                            u: SIMD2(repeating: u), alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))[0]
+
+                case .poissonInvCDF:
+                    d = SIMDDistributions.poissonInvCDF(u: u, rate: 4.5)
+                    v2 = SIMDDistributions.poissonInvCDF(u: SIMD2(repeating: u), rate: SIMD2(repeating: 4.5))[0]
+
+                case .binomialInvCDF:
+                    d = SIMDDistributions.binomialInvCDF(u: u, trials: 20.0, probability: 0.35)
+                    v2 =
+                        SIMDDistributions.binomialInvCDF(
+                            u: SIMD2(repeating: u), trials: SIMD2(repeating: 20.0), probability: SIMD2(repeating: 0.35))[
+                            0]
+
+                case .negBinomialInvCDF:
+                    d = SIMDDistributions.negBinomialInvCDF(u: u, successes: 5.0, probability: 0.4)
+                    v2 =
+                        SIMDDistributions.negBinomialInvCDF(
+                            u: SIMD2(repeating: u), successes: SIMD2(repeating: 5.0), probability: SIMD2(repeating: 0.4)
+                        )[0]
+                }
+                StatisticalHelpers.expectCloseOrNaN(d, v2, tolerance: 0.0)
+            }
+        }
+
+        for prim in StochasticPrimitive.allCases {
+            var r1 = DualXoshiro256StarStar(seed: 0x1234_5678)
+            var r2 = DualXoshiro256StarStar(seed: 0x1234_5678)
+            let d: Double
+            let v2: Double
+            switch prim {
+            case .uniform01:
+                d = r1.nextUniform01()
+                v2 = r2.nextUniformSIMD2()[0]
+
+            case .standardNormal:
+                d = SIMDDistributions.standardNormal(using: &r1)
+                v2 = SIMDDistributions.standardNormal2(using: &r2)[0]
+
+            case .standardGamma:
+                d = SIMDDistributions.standardGamma(shape: 3.0, using: &r1)
+                v2 = SIMDDistributions.standardGamma2(shape: 3.0, using: &r2)[0]
+
+            case .poisson:
+                d = SIMDDistributions.poisson(rate: 4.5, using: &r1)
+                v2 = SIMDDistributions.poisson2(rate: 4.5, using: &r2)[0]
+
+            case .binomial:
+                d = SIMDDistributions.binomial(trials: 10.0, probability: 0.4, using: &r1)
+                v2 = SIMDDistributions.binomial2(trials: 10.0, probability: 0.4, using: &r2)[0]
+            }
+            #expect(d.bitPattern == v2.bitPattern)
+        }
+
+        let cholesky = CopulaLinearAlgebra.cholesky(rawRows: [[1.0, 0.5], [0.5, 1.0]], kind: .spearman)
+        var cr1 = DualXoshiro256StarStar(seed: 0xABCD_EF01)
+        var cr2 = DualXoshiro256StarStar(seed: 0xABCD_EF01)
+        let cuScalar = SIMDDistributions.correlatedUniforms(choleskyRows: cholesky, copula: .gaussian, using: &cr1)
+        let cuSIMD2 = SIMDDistributions.correlatedUniforms2(choleskyRows: cholesky, copula: .gaussian, using: &cr2)
+        #expect(cuScalar.count == cuSIMD2.count)
+        for i in cuScalar.indices { #expect(cuScalar[i].bitPattern == cuSIMD2[i][0].bitPattern) }
+    }
+
     private func assertLaneIndependence(_ laneSeries: [[Double]], label: String, maxCorr: Double) {
         for l1 in laneSeries.indices {
             for l2 in (l1 + 1)..<laneSeries.count {
@@ -377,7 +486,7 @@ extension SIMDWidthParityTests {
             return (0..<8).map { v[$0] }
 
         case (.standardNormal, .lanes2):
-            let v = SIMDDistributions.standardNormal(using: &rng)
+            let v = SIMDDistributions.standardNormal2(using: &rng)
             return [v[0], v[1]]
 
         case (.standardNormal, .lanes4):
@@ -389,7 +498,7 @@ extension SIMDWidthParityTests {
             return (0..<8).map { v[$0] }
 
         case (.standardGamma, .lanes2):
-            let v = SIMDDistributions.standardGamma(shape: 3.0, using: &rng)
+            let v = SIMDDistributions.standardGamma2(shape: 3.0, using: &rng)
             return [v[0], v[1]]
 
         case (.standardGamma, .lanes4):
@@ -401,7 +510,7 @@ extension SIMDWidthParityTests {
             return (0..<8).map { v[$0] }
 
         case (.poisson, .lanes2):
-            let v = SIMDDistributions.poisson(rate: 4.5, using: &rng)
+            let v = SIMDDistributions.poisson2(rate: 4.5, using: &rng)
             return [v[0], v[1]]
 
         case (.poisson, .lanes4):
@@ -413,7 +522,7 @@ extension SIMDWidthParityTests {
             return (0..<8).map { v[$0] }
 
         case (.binomial, .lanes2):
-            let v = SIMDDistributions.binomial(trials: 10.0, probability: 0.4, using: &rng)
+            let v = SIMDDistributions.binomial2(trials: 10.0, probability: 0.4, using: &rng)
             return [v[0], v[1]]
 
         case (.binomial, .lanes4):

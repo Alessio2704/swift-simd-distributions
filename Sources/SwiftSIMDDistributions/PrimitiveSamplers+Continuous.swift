@@ -3,9 +3,15 @@ import SwiftSIMDMath
 // MARK: - Public Standard Normal & Gamma Primitives (SIMD2 / SIMD4 / SIMD8)
 
 extension SIMDDistributions {
+    /// Generates a standard normal `N(0, 1)` variate using 512-entry Ziggurat.
+    @inline(__always)
+    public static func standardNormal(using rng: inout DualXoshiro256StarStar) -> Double {
+        standardNormal2(using: &rng)[0]
+    }
+
     /// Generates 2 independent standard normal `N(0, 1)` variates using 512-entry Ziggurat.
     @inline(__always)
-    public static func standardNormal(using rng: inout DualXoshiro256StarStar) -> SIMD2<Double> {
+    public static func standardNormal2(using rng: inout DualXoshiro256StarStar) -> SIMD2<Double> {
         NormalSamplerKernel.nextSIMD2(rng: &rng)
     }
 
@@ -21,8 +27,17 @@ extension SIMDDistributions {
         NormalSamplerKernel.nextSIMD8(rng: &rng)
     }
 
-    /// Generates 2 independent `Gamma(shape, rate = 1)` variates for a constant `shape`.
+    /// Generates a `Gamma(shape, rate = 1)` variate.
+    @inline(__always)
     public static func standardGamma(
+        shape: Double,
+        using rng: inout DualXoshiro256StarStar
+    ) -> Double {
+        standardGamma2(shape: shape, using: &rng)[0]
+    }
+
+    /// Generates 2 independent `Gamma(shape, rate = 1)` variates for a constant `shape`.
+    public static func standardGamma2(
         shape: Double,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD2<Double> {

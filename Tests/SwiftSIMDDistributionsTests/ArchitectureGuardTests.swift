@@ -48,7 +48,7 @@ struct ArchitectureGuardTests {
             #expect(allKnownNames.contains(name), "Unregistered public SIMDDistributions API '\(name)'")
         }
 
-        let requiredWidths = Set(SIMDVectorWidth.allCases.map(\.swiftTypeName))
+        let requiredWidths = Set(["Double"] + SIMDVectorWidth.allCases.map(\.swiftTypeName))
         for name in expectedParam.sorted() {
             let widths = paramWidths[name] ?? []
             #expect(widths == requiredWidths, "Public API '\(name)' expected \(requiredWidths.sorted()), got \(widths)")
@@ -77,10 +77,13 @@ struct ArchitectureGuardTests {
             if id.isScalarCorrelatable {
                 #expect(DistributionTestCatalog.spec(for: id).id == id)
                 #expect(
-                    DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self).id == id)
+                    DistributionTestCatalog.scalarDistribution(
+                        id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self
+                    ).id == id)
                 #expect(
-                    DistributionTestCatalog.invalidScalarDistribution(id: id, using: SIMD8DistributionBackend.self).id
-                        == id)
+                    DistributionTestCatalog.invalidScalarDistribution(
+                        id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self
+                    ).id == id)
             }
         }
     }
@@ -129,11 +132,14 @@ extension ArchitectureGuardTests {
 
     private static func expectedReturnSuffixedWidths() -> [String: String] {
         var expected: [String: String] = [:]
-        for width in SIMDVectorWidth.allCases {
-            let suffix = width == .lanes2 ? "" : "\(width.laneCount)"
-            for prim in StochasticPrimitive.allCases where prim != .uniform01 {
-                expected["\(prim.rawValue)\(suffix)"] = width.swiftTypeName
+        for prim in StochasticPrimitive.allCases where prim != .uniform01 {
+            expected[prim.rawValue] = "Double"
+            for width in SIMDVectorWidth.allCases {
+                expected["\(prim.rawValue)\(width.laneCount)"] = width.swiftTypeName
             }
+        }
+        expected["correlatedUniforms"] = "Double"
+        for width in SIMDVectorWidth.allCases {
             expected["correlatedUniforms\(width.laneCount)"] = width.swiftTypeName
         }
         return expected
@@ -147,6 +153,7 @@ extension ArchitectureGuardTests {
         let sigRegex = try NSRegularExpression(
             pattern: #"public static func (\w+)\(([\s\S]*?)\)\s*->\s*([^\n{]+)"#, options: [])
         let widthRegex = try NSRegularExpression(pattern: #"SIMD\d+<Double>"#, options: [])
+        let scalarRegex = try NSRegularExpression(pattern: #"\bDouble\b"#, options: [])
 
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
@@ -164,11 +171,27 @@ extension ArchitectureGuardTests {
                     {
                         paramWidths[name, default: []].insert(nsParams.substring(with: wm.range))
                     }
+                    let strippedParams = widthRegex.stringByReplacingMatches(
+                        in: params, options: [], range: NSRange(location: 0, length: nsParams.length), withTemplate: "")
+                    if scalarRegex.firstMatch(
+                        in: strippedParams, options: [],
+                        range: NSRange(location: 0, length: (strippedParams as NSString).length)) != nil
+                    {
+                        paramWidths[name, default: []].insert("Double")
+                    }
                     let nsRet = ret as NSString
                     for wm in widthRegex.matches(
                         in: ret, options: [], range: NSRange(location: 0, length: nsRet.length))
                     {
                         returnTypes[name, default: []].insert(nsRet.substring(with: wm.range))
+                    }
+                    let strippedRet = widthRegex.stringByReplacingMatches(
+                        in: ret, options: [], range: NSRange(location: 0, length: nsRet.length), withTemplate: "")
+                    if scalarRegex.firstMatch(
+                        in: strippedRet, options: [],
+                        range: NSRange(location: 0, length: (strippedRet as NSString).length)) != nil
+                    {
+                        returnTypes[name, default: []].insert("Double")
                     }
                 }
             }

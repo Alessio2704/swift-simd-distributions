@@ -137,8 +137,10 @@ extension CornerRegimeOracleTests {
             #expect(Swift.abs(m.stdDev - expStd) / expStd < 0.04)
             verifyContinuousKSAndRoundTrip(dist, samples: samples, maxGridU: alpha == 0.3 ? 0.999 : 1.0 - 1.0e-6)
             if alpha == 0.3 {
-                let x999 = dist.invCDF(u: SIMD8(repeating: 0.999), using: SIMD8DistributionBackend.self)[0]
-                let xTail = dist.invCDF(u: SIMD8(repeating: 1.0 - 1.0e-6), using: SIMD8DistributionBackend.self)[0]
+                let x999 = dist.invCDF(u: SIMD8(repeating: 0.999), using: SIMDDistributionBackend<SIMD8<Double>>.self)[
+                    0]
+                let xTail = dist.invCDF(
+                    u: SIMD8(repeating: 1.0 - 1.0e-6), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
                 #expect(xTail >= x999 && xTail <= 1.0)
             }
         }
@@ -317,7 +319,7 @@ extension CornerRegimeOracleTests {
         count: Int,
         seed: UInt64
     ) -> [Double] {
-        var backend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+        var backend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
         var samples: [Double] = []
         samples.reserveCapacity(count)
         for _ in 0..<(count / 8) {
@@ -336,7 +338,7 @@ extension CornerRegimeOracleTests {
     ) {
         if checkKS {
             let ks = StatisticalHelpers.kolmogorovSmirnovD(samples) { x in
-                dist.cdf(SIMD8(repeating: x), using: SIMD8DistributionBackend.self)[0]
+                dist.cdf(SIMD8(repeating: x), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
             }
             let crit = 2.05 / Double(samples.count).squareRoot()
             #expect(ks <= crit, "\(dist.id) corner KS \(ks) > \(crit)")
@@ -344,9 +346,9 @@ extension CornerRegimeOracleTests {
         let grid = [1.0e-6, 1.0e-3, 0.05, 0.25, 0.5, 0.75, 0.95, 0.999, 1.0 - 1.0e-6].filter { $0 <= maxGridU }
         var prev = -Double.infinity
         for u in grid {
-            let x = dist.invCDF(u: SIMD8(repeating: u), using: SIMD8DistributionBackend.self)[0]
+            let x = dist.invCDF(u: SIMD8(repeating: u), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
             #expect(x.isFinite && x > prev, "\(dist.id) corner invCDF non-monotonic at u=\(u)")
-            let rt = dist.cdf(SIMD8(repeating: x), using: SIMD8DistributionBackend.self)[0]
+            let rt = dist.cdf(SIMD8(repeating: x), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
             #expect(Swift.abs(rt - u) < roundTripTol, "\(dist.id) corner CDF(invCDF(\(u))) = \(rt)")
             prev = x
         }
@@ -360,7 +362,7 @@ extension CornerRegimeOracleTests {
         for q in [0.1, 0.25, 0.5, 0.75, 0.9] {
             let pt = sorted[Int(q * Double(sorted.count - 1))]
             let empCDF = Double(samples.filter { $0 <= pt }.count) / Double(samples.count)
-            let theoCDF = dist.cdf(SIMD8(repeating: pt), using: SIMD8DistributionBackend.self)[0]
+            let theoCDF = dist.cdf(SIMD8(repeating: pt), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
             #expect(Swift.abs(empCDF - theoCDF) <= 0.02, "\(dist.id) empCDF \(empCDF) != theoCDF \(theoCDF)")
         }
     }
@@ -369,9 +371,9 @@ extension CornerRegimeOracleTests {
         let grid = [1.0e-6, 1.0e-3, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0 - 1.0e-3, 1.0 - 1.0e-6]
         var prev = -Double.infinity
         for u in grid {
-            let x = dist.invCDF(u: SIMD8(repeating: u), using: SIMD8DistributionBackend.self)[0]
+            let x = dist.invCDF(u: SIMD8(repeating: u), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
             #expect(x.isFinite && x >= prev, "\(dist.id) corner discrete invCDF non-monotonic at u=\(u)")
-            let fAtX = dist.cdf(SIMD8(repeating: x), using: SIMD8DistributionBackend.self)[0]
+            let fAtX = dist.cdf(SIMD8(repeating: x), using: SIMDDistributionBackend<SIMD8<Double>>.self)[0]
             #expect(fAtX >= u - 1.0e-12, "\(dist.id) F(\(x))=\(fAtX) < u=\(u)")
             prev = x
         }

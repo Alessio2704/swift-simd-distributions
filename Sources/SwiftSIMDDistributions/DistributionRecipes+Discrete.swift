@@ -13,10 +13,10 @@ extension DistributionRecipes {
             precondition(pVal.isFinite && pVal >= 0.0 && pVal <= 1.0, "Bernoulli requires finite probability in 0...1")
             if pVal == 0.0 { return B.constant(0.0) }
             if pVal == 1.0 { return B.constant(1.0) }
-            let u = backend.drawUniform01(for: .bernoulli)
+            let u = backend.drawUniform01()
             return B.select(B.lessThan(u, probability), then: B.constant(1.0), else: B.constant(0.0))
         }
-        let u = backend.drawUniform01(for: .bernoulli)
+        let u = backend.drawUniform01()
         let valid = B.and(
             B.greaterThanOrEqual(probability, B.constant(0.0)), B.lessThanOrEqual(probability, B.constant(1.0)))
         let sampled = B.select(B.lessThan(u, probability), then: B.constant(1.0), else: B.constant(0.0))
@@ -76,7 +76,7 @@ extension DistributionRecipes {
         using backend: inout B
     ) -> B.Value {
         categoricalFromUniform(
-            weights: weights, values: values, drawUniform: { backend.drawUniform01(for: .categorical) }, using: B.self)
+            weights: weights, values: values, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
     @inlinable
@@ -182,7 +182,7 @@ extension DistributionRecipes {
         using backend: inout B
     ) -> B.Value {
         discreteUniformFromUniform(
-            min: min, max: max, drawUniform: { backend.drawUniform01(for: .discreteUniform) }, using: B.self)
+            min: min, max: max, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
     @inlinable
@@ -260,7 +260,7 @@ extension DistributionRecipes {
         using backend: inout B
     ) -> B.Value {
         geometricFromUniform(
-            probability: probability, drawUniform: { backend.drawUniform01(for: .geometric) }, using: B.self)
+            probability: probability, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
     @inlinable
@@ -331,11 +331,11 @@ extension DistributionRecipes {
         if let rVal = B.constantValue(of: rate) {
             precondition(rVal.isFinite && rVal >= 0.0, "Poisson requires finite rate >= 0")
             if rVal == 0.0 { return B.constant(0.0) }
-            return backend.drawPoisson(for: .poisson, rate: rate)
+            return backend.drawPoisson(rate: rate)
         }
         let valid = isFiniteNonNegative(rate, using: B.self)
         let safeRate = B.select(valid, then: rate, else: B.constant(0.0))
-        let sampled = backend.drawPoisson(for: .poisson, rate: safeRate)
+        let sampled = backend.drawPoisson(rate: safeRate)
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
@@ -398,10 +398,10 @@ extension DistributionRecipes {
             B.and(B.greaterThan(probability, B.constant(0.0)), B.lessThanOrEqual(probability, B.constant(1.0)))
         )
         let safeR = rConst != nil ? successes : B.select(valid, then: successes, else: B.constant(1.0))
-        let g = backend.drawStandardGamma(for: .negativeBinomial, shape: safeR)
+        let g = backend.drawStandardGamma(shape: safeR)
         let safeScale = B.select(
             valid, then: B.div(B.sub(B.constant(1.0), probability), probability), else: B.constant(0.0))
-        let pois = backend.drawPoisson(for: .negativeBinomial, rate: B.mul(g, safeScale))
+        let pois = backend.drawPoisson(rate: B.mul(g, safeScale))
         if rConst != nil, pConst != nil { return pois }
         return B.select(valid, then: pois, else: B.constant(.nan))
     }
@@ -479,7 +479,7 @@ extension DistributionRecipes {
         if let nVal = nConst, let pVal = pConst {
             if nVal == 0.0 || pVal == 0.0 { return B.constant(0.0) }
             if pVal == 1.0 { return trials }
-            return backend.drawBinomial(for: .binomial, trials: trials, probability: probability)
+            return backend.drawBinomial(trials: trials, probability: probability)
         }
         var valid = B.and(
             isFiniteNonNegative(trials, using: B.self),
@@ -488,7 +488,7 @@ extension DistributionRecipes {
         if nConst == nil { valid = B.and(valid, B.equal(B.floor(trials), trials)) }
         let safeN = nConst != nil ? trials : B.select(valid, then: trials, else: B.constant(0.0))
         let safeP = pConst != nil ? probability : B.select(valid, then: probability, else: B.constant(0.0))
-        let sampled = backend.drawBinomial(for: .binomial, trials: safeN, probability: safeP)
+        let sampled = backend.drawBinomial(trials: safeN, probability: safeP)
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 

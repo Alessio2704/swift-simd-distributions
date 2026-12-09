@@ -1,6 +1,12 @@
 // MARK: - Public Inverse-CDF Quantile Primitives (SIMD2 / SIMD4 / SIMD8)
 
 extension SIMDDistributions {
+    /// Gamma(shape, rate = 1) inverse CDF.
+    @inline(__always)
+    public static func gammaInvCDF(u: Double, shape: Double) -> Double {
+        QuantileKernel.gammaInvCDF(u: u, shape: shape)
+    }
+
     /// Gamma(shape, rate = 1) inverse CDF across 2 lanes.
     public static func gammaInvCDF(u: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
         SIMD2<Double>(
@@ -21,6 +27,12 @@ extension SIMDDistributions {
         var out = SIMD8<Double>.zero
         for lane in 0..<8 { out[lane] = QuantileKernel.gammaInvCDF(u: u[lane], shape: shape[lane]) }
         return out
+    }
+
+    /// Beta(alpha, beta) inverse CDF.
+    @inline(__always)
+    public static func betaInvCDF(u: Double, alpha: Double, beta: Double) -> Double {
+        QuantileKernel.betaInvCDF(u: u, alpha: alpha, beta: beta)
     }
 
     /// Beta(alpha, beta) inverse CDF across 2 lanes.
@@ -61,6 +73,12 @@ extension SIMDDistributions {
         return out
     }
 
+    /// Poisson(rate) inverse CDF.
+    @inline(__always)
+    public static func poissonInvCDF(u: Double, rate: Double) -> Double {
+        QuantileKernel.poissonInvCDF(u: u, rate: rate)
+    }
+
     /// Poisson(rate) inverse CDF across 2 lanes.
     public static func poissonInvCDF(u: SIMD2<Double>, rate: SIMD2<Double>) -> SIMD2<Double> {
         SIMD2<Double>(
@@ -81,6 +99,12 @@ extension SIMDDistributions {
         var out = SIMD8<Double>.zero
         for lane in 0..<8 { out[lane] = QuantileKernel.poissonInvCDF(u: u[lane], rate: rate[lane]) }
         return out
+    }
+
+    /// Binomial(trials, probability) inverse CDF.
+    @inline(__always)
+    public static func binomialInvCDF(u: Double, trials: Double, probability: Double) -> Double {
+        QuantileKernel.binomialInvCDF(u: u, trials: trials, probability: probability)
     }
 
     /// Binomial(trials, probability) inverse CDF across 2 lanes.
@@ -121,6 +145,12 @@ extension SIMDDistributions {
                 u: u[lane], trials: trials[lane], probability: probability[lane])
         }
         return out
+    }
+
+    /// NegativeBinomial(successes, probability) inverse CDF.
+    @inline(__always)
+    public static func negBinomialInvCDF(u: Double, successes: Double, probability: Double) -> Double {
+        QuantileKernel.negBinomialInvCDF(u: u, successes: successes, probability: probability)
     }
 
     /// NegativeBinomial(successes, probability) inverse CDF across 2 lanes.
@@ -176,13 +206,13 @@ enum QuantileKernel {
         var x: Double
         if a > 1.0e6 {
             let d = 1.0 / (9.0 * a)
-            let z = SpecialFunctionKernel.standardNormalInvCDF(u)
+            let z = SIMDDistributions.standardNormalInvCDF(u)
             let w = 1.0 - d + z * d.squareRoot()
             return w > 0.0 ? a * w * w * w : 0.0
         }
         if a >= 1.0 {
             let d = 1.0 / (9.0 * a)
-            let z = SpecialFunctionKernel.standardNormalInvCDF(u)
+            let z = SIMDDistributions.standardNormalInvCDF(u)
             let w = 1.0 - d + z * d.squareRoot()
             x = w > 0.1 ? a * w * w * w : Swift.max(1.0e-12, a * 0.01)
         } else {
@@ -196,7 +226,7 @@ enum QuantileKernel {
             ? Swift.max(x * 2.0, Double.leastNormalMagnitude * 4.0)
             : Swift.max(x * 2.0, a + 10.0 * a.squareRoot() + 20.0)
         var expand = 0
-        while expand < 128, SpecialFunctionKernel.regularizedLowerGamma(x: hi, a: a) < u, hi < 1.0e300 {
+        while expand < 128, SIMDDistributions.regularizedLowerGamma(x: hi, shape: a) < u, hi < 1.0e300 {
             lo = hi
             hi *= 2.0
             expand += 1
@@ -206,7 +236,7 @@ enum QuantileKernel {
         let logGammaA = scalarLogGamma(a)
         var prevSpan = hi - lo
         for iter in 0..<64 {
-            let f = SpecialFunctionKernel.regularizedLowerGamma(x: x, a: a) - u
+            let f = SIMDDistributions.regularizedLowerGamma(x: x, shape: a) - u
             if Swift.abs(f) <= 1.0e-14 * Swift.min(1.0, Swift.max(u, 1.0e-12)) { break }
             if f < 0.0 { lo = x } else { hi = x }
             let span = hi - lo
@@ -240,7 +270,7 @@ enum QuantileKernel {
         var prevSpan = hi - lo
 
         for iter in 0..<64 {
-            let f = SpecialFunctionKernel.regularizedIncompleteBeta(x: x, a: a, b: b) - u
+            let f = SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: a, beta: b) - u
             if Swift.abs(f) <= 1.0e-14 * Swift.min(1.0, Swift.max(u, 1.0e-12)) { break }
             if f < 0.0 { lo = x } else { hi = x }
             let span = hi - lo
@@ -286,7 +316,7 @@ enum QuantileKernel {
             return Swift.min(Swift.max(xTail, Double.leastNormalMagnitude), 1.0 - 1.0e-15)
         }
         if a > 0.5, b > 0.5 {
-            let z = SpecialFunctionKernel.standardNormalInvCDF(u)
+            let z = SIMDDistributions.standardNormalInvCDF(u)
             let r = (z * z - 3.0) / 6.0
             let s = 1.0 / (2.0 * a - 1.0)
             let t = 1.0 / (2.0 * b - 1.0)
@@ -317,12 +347,12 @@ extension QuantileKernel {
             return Double(k)
         }
 
-        let z = SpecialFunctionKernel.standardNormalInvCDF(u)
+        let z = SIMDDistributions.standardNormalInvCDF(u)
         let cf = lambda + z * lambda.squareRoot() + (z * z - 1.0) / 6.0
         if lambda > 1.0e6 { return Swift.max(0.0, cf.rounded()) }
         let guess = Swift.max(0.0, cf.rounded(.down))
         return searchDiscreteCDF(u: u, initialGuess: guess, maxBound: nil) { k in
-            1.0 - SpecialFunctionKernel.regularizedLowerGamma(x: lambda, a: Double(k + 1))
+            1.0 - SIMDDistributions.regularizedLowerGamma(x: lambda, shape: Double(k + 1))
         }
     }
 
@@ -353,11 +383,11 @@ extension QuantileKernel {
         let mean = n * p
         let std = (n * p * (1.0 - p)).squareRoot()
         let guess = Swift.min(
-            Swift.max((mean + SpecialFunctionKernel.standardNormalInvCDF(u) * std).rounded(), 0.0), n)
+            Swift.max((mean + SIMDDistributions.standardNormalInvCDF(u) * std).rounded(), 0.0), n)
         if n > 1.0e6 { return guess }
         return searchDiscreteCDF(u: u, initialGuess: guess, maxBound: nInt) { k in
             if k >= nInt { return 1.0 }
-            return SpecialFunctionKernel.regularizedIncompleteBeta(x: 1.0 - p, a: Double(nInt - k), b: Double(k + 1))
+            return SIMDDistributions.regularizedIncompleteBeta(x: 1.0 - p, alpha: Double(nInt - k), beta: Double(k + 1))
         }
     }
 
@@ -383,10 +413,10 @@ extension QuantileKernel {
         }
 
         let std = (r * q / (p * p)).squareRoot()
-        let guess = Swift.max(0.0, (mean + SpecialFunctionKernel.standardNormalInvCDF(u) * std).rounded())
+        let guess = Swift.max(0.0, (mean + SIMDDistributions.standardNormalInvCDF(u) * std).rounded())
         if mean > 1.0e6 || r > 1.0e6 { return guess }
         return searchDiscreteCDF(u: u, initialGuess: guess, maxBound: nil) { k in
-            SpecialFunctionKernel.regularizedIncompleteBeta(x: p, a: r, b: Double(k + 1))
+            SIMDDistributions.regularizedIncompleteBeta(x: p, alpha: r, beta: Double(k + 1))
         }
     }
 

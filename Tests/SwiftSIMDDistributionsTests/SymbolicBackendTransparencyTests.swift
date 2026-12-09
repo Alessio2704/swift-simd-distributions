@@ -5,11 +5,11 @@ import Testing
 
 private indirect enum ASTExpr: Sendable {
     case constant(Double)
-    case uniform01(Int, DistributionID)
-    case standardNormal(Int, DistributionID)
-    case standardGamma(Int, DistributionID, Self)
-    case poisson(Int, DistributionID, Self)
-    case binomial(Int, DistributionID, Self, Self)
+    case uniform01(Int)
+    case standardNormal(Int)
+    case standardGamma(Int, Self)
+    case poisson(Int, Self)
+    case binomial(Int, Self, Self)
     case add(Self, Self)
     case sub(Self, Self)
     case mul(Self, Self)
@@ -19,11 +19,11 @@ private indirect enum ASTExpr: Sendable {
     case log(Self)
     case sqrt(Self)
     case floor(Self)
+    case erfc(Self)
     case min(Self, Self)
     case max(Self, Self)
     case clamp(Self, Self, Self)
     case select(ASTMask, Self, Self)
-    case normalCDF(Self)
     case standardNormalInvCDF(Self)
     case studentTCDF(Self, Self)
     case regularizedLowerGamma(Self, Self)
@@ -75,6 +75,7 @@ private struct FoldingBackend: DistributionBackend {
     static func log(_ x: Value) -> Value { SymbolicValue(expr: .log(x.expr)) }
     static func sqrt(_ x: Value) -> Value { SymbolicValue(expr: .sqrt(x.expr)) }
     static func floor(_ x: Value) -> Value { SymbolicValue(expr: .floor(x.expr)) }
+    static func erfc(_ x: Value) -> Value { SymbolicValue(expr: .erfc(x.expr)) }
     static func min(_ lhs: Value, _ rhs: Value) -> Value { SymbolicValue(expr: .min(lhs.expr, rhs.expr)) }
     static func max(_ lhs: Value, _ rhs: Value) -> Value { SymbolicValue(expr: .max(lhs.expr, rhs.expr)) }
     static func clamp(_ x: Value, min: Value, max: Value) -> Value {
@@ -99,47 +100,46 @@ private struct FoldingBackend: DistributionBackend {
         SymbolicValue(expr: .select(mask.mask, thenValue.expr, elseValue.expr))
     }
 
-    mutating func drawUniform01(for kind: DistributionID) -> Value {
+    mutating func drawUniform01() -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.uniform01(id, kind)
+        let e = ASTExpr.uniform01(id)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawStandardNormal(for kind: DistributionID) -> Value {
+    mutating func drawStandardNormal() -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.standardNormal(id, kind)
+        let e = ASTExpr.standardNormal(id)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawStandardGamma(for kind: DistributionID, shape: Value) -> Value {
+    mutating func drawStandardGamma(shape: Value) -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.standardGamma(id, kind, shape.expr)
+        let e = ASTExpr.standardGamma(id, shape.expr)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawPoisson(for kind: DistributionID, rate: Value) -> Value {
+    mutating func drawPoisson(rate: Value) -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.poisson(id, kind, rate.expr)
+        let e = ASTExpr.poisson(id, rate.expr)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawBinomial(for kind: DistributionID, trials: Value, probability: Value) -> Value {
+    mutating func drawBinomial(trials: Value, probability: Value) -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.binomial(id, kind, trials.expr, probability.expr)
+        let e = ASTExpr.binomial(id, trials.expr, probability.expr)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    static func normalCDF(_ x: Value) -> Value { SymbolicValue(expr: .normalCDF(x.expr)) }
     static func standardNormalInvCDF(_ u: Value) -> Value { SymbolicValue(expr: .standardNormalInvCDF(u.expr)) }
     static func studentTCDF(_ t: Value, df: Value) -> Value { SymbolicValue(expr: .studentTCDF(t.expr, df.expr)) }
     static func regularizedLowerGamma(x: Value, shape: Value) -> Value {
@@ -178,6 +178,7 @@ private struct DynamicSymbolicBackend: DistributionBackend {
     static func log(_ x: Value) -> Value { FoldingBackend.log(x) }
     static func sqrt(_ x: Value) -> Value { FoldingBackend.sqrt(x) }
     static func floor(_ x: Value) -> Value { FoldingBackend.floor(x) }
+    static func erfc(_ x: Value) -> Value { FoldingBackend.erfc(x) }
     static func min(_ lhs: Value, _ rhs: Value) -> Value { FoldingBackend.min(lhs, rhs) }
     static func max(_ lhs: Value, _ rhs: Value) -> Value { FoldingBackend.max(lhs, rhs) }
     static func clamp(_ x: Value, min: Value, max: Value) -> Value { FoldingBackend.clamp(x, min: min, max: max) }
@@ -194,47 +195,46 @@ private struct DynamicSymbolicBackend: DistributionBackend {
         FoldingBackend.select(mask, then: thenValue, else: elseValue)
     }
 
-    mutating func drawUniform01(for kind: DistributionID) -> Value {
+    mutating func drawUniform01() -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.uniform01(id, kind)
+        let e = ASTExpr.uniform01(id)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawStandardNormal(for kind: DistributionID) -> Value {
+    mutating func drawStandardNormal() -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.standardNormal(id, kind)
+        let e = ASTExpr.standardNormal(id)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawStandardGamma(for kind: DistributionID, shape: Value) -> Value {
+    mutating func drawStandardGamma(shape: Value) -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.standardGamma(id, kind, shape.expr)
+        let e = ASTExpr.standardGamma(id, shape.expr)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawPoisson(for kind: DistributionID, rate: Value) -> Value {
+    mutating func drawPoisson(rate: Value) -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.poisson(id, kind, rate.expr)
+        let e = ASTExpr.poisson(id, rate.expr)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    mutating func drawBinomial(for kind: DistributionID, trials: Value, probability: Value) -> Value {
+    mutating func drawBinomial(trials: Value, probability: Value) -> Value {
         let id = drawCount
         drawCount += 1
-        let e = ASTExpr.binomial(id, kind, trials.expr, probability.expr)
+        let e = ASTExpr.binomial(id, trials.expr, probability.expr)
         emittedDraws.append((id, e))
         return SymbolicValue(expr: e)
     }
 
-    static func normalCDF(_ x: Value) -> Value { FoldingBackend.normalCDF(x) }
     static func standardNormalInvCDF(_ u: Value) -> Value { FoldingBackend.standardNormalInvCDF(u) }
     static func studentTCDF(_ t: Value, df: Value) -> Value { FoldingBackend.studentTCDF(t, df: df) }
     static func regularizedLowerGamma(x: Value, shape: Value) -> Value {
@@ -258,159 +258,158 @@ private struct DynamicSymbolicBackend: DistributionBackend {
 
 private enum ASTInterpreter {
     private static func evalUniform(
-        id: Int, kind: DistributionID, using backend: inout SIMD8DistributionBackend, cache: inout [Int: SIMD8<Double>]
+        id: Int, using backend: inout SIMDDistributionBackend<SIMD8<Double>>, cache: inout [Int: SIMD8<Double>]
     ) -> SIMD8<Double> {
         if let cached = cache[id] { return cached }
-        let val = backend.drawUniform01(for: kind)
+        let val = backend.drawUniform01()
         cache[id] = val
         return val
     }
 
     private static func evalNormal(
-        id: Int, kind: DistributionID, using backend: inout SIMD8DistributionBackend, cache: inout [Int: SIMD8<Double>]
+        id: Int, using backend: inout SIMDDistributionBackend<SIMD8<Double>>, cache: inout [Int: SIMD8<Double>]
     ) -> SIMD8<Double> {
         if let cached = cache[id] { return cached }
-        let val = backend.drawStandardNormal(for: kind)
+        let val = backend.drawStandardNormal()
         cache[id] = val
         return val
     }
 
     private static func evalGamma(
-        id: Int, kind: DistributionID, shapeExpr: ASTExpr,
-        using backend: inout SIMD8DistributionBackend, cache: inout [Int: SIMD8<Double>]
+        id: Int, shapeExpr: ASTExpr,
+        using backend: inout SIMDDistributionBackend<SIMD8<Double>>, cache: inout [Int: SIMD8<Double>]
     ) -> SIMD8<Double> {
         if let cached = cache[id] { return cached }
         let shape = evalExpr(shapeExpr, using: &backend, cache: &cache)
-        let val = backend.drawStandardGamma(for: kind, shape: shape)
+        let val = backend.drawStandardGamma(shape: shape)
         cache[id] = val
         return val
     }
 
     private static func evalPoisson(
-        id: Int, kind: DistributionID, rateExpr: ASTExpr,
-        using backend: inout SIMD8DistributionBackend, cache: inout [Int: SIMD8<Double>]
+        id: Int, rateExpr: ASTExpr,
+        using backend: inout SIMDDistributionBackend<SIMD8<Double>>, cache: inout [Int: SIMD8<Double>]
     ) -> SIMD8<Double> {
         if let cached = cache[id] { return cached }
         let rate = evalExpr(rateExpr, using: &backend, cache: &cache)
-        let val = backend.drawPoisson(for: kind, rate: rate)
+        let val = backend.drawPoisson(rate: rate)
         cache[id] = val
         return val
     }
 
     private static func evalBinomial(
-        id: Int, kind: DistributionID, trialsExpr: ASTExpr, probExpr: ASTExpr,
-        using backend: inout SIMD8DistributionBackend, cache: inout [Int: SIMD8<Double>]
+        id: Int, trialsExpr: ASTExpr, probExpr: ASTExpr,
+        using backend: inout SIMDDistributionBackend<SIMD8<Double>>, cache: inout [Int: SIMD8<Double>]
     ) -> SIMD8<Double> {
         if let cached = cache[id] { return cached }
         let trials = evalExpr(trialsExpr, using: &backend, cache: &cache)
         let prob = evalExpr(probExpr, using: &backend, cache: &cache)
-        let val = backend.drawBinomial(for: kind, trials: trials, probability: prob)
+        let val = backend.drawBinomial(trials: trials, probability: prob)
         cache[id] = val
         return val
     }
 
     static func evalExpr(
         _ expr: ASTExpr,
-        using backend: inout SIMD8DistributionBackend,
+        using backend: inout SIMDDistributionBackend<SIMD8<Double>>,
         cache: inout [Int: SIMD8<Double>]
     ) -> SIMD8<Double> {
         switch expr {
-        case let .constant(v): SIMD8DistributionBackend.constant(v)
-        case let .uniform01(id, k): evalUniform(id: id, kind: k, using: &backend, cache: &cache)
-        case let .standardNormal(id, k): evalNormal(id: id, kind: k, using: &backend, cache: &cache)
+        case let .constant(v): SIMDDistributionBackend<SIMD8<Double>>.constant(v)
+        case let .uniform01(id): evalUniform(id: id, using: &backend, cache: &cache)
+        case let .standardNormal(id): evalNormal(id: id, using: &backend, cache: &cache)
 
-        case let .standardGamma(id, k, s):
-            evalGamma(id: id, kind: k, shapeExpr: s, using: &backend, cache: &cache)
+        case let .standardGamma(id, s):
+            evalGamma(id: id, shapeExpr: s, using: &backend, cache: &cache)
 
-        case let .poisson(id, k, r):
-            evalPoisson(id: id, kind: k, rateExpr: r, using: &backend, cache: &cache)
+        case let .poisson(id, r):
+            evalPoisson(id: id, rateExpr: r, using: &backend, cache: &cache)
 
-        case let .binomial(id, k, t, p):
-            evalBinomial(id: id, kind: k, trialsExpr: t, probExpr: p, using: &backend, cache: &cache)
+        case let .binomial(id, t, p):
+            evalBinomial(id: id, trialsExpr: t, probExpr: p, using: &backend, cache: &cache)
 
         case let .add(a, b):
-            SIMD8DistributionBackend.add(
+            SIMDDistributionBackend<SIMD8<Double>>.add(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .sub(a, b):
-            SIMD8DistributionBackend.sub(
+            SIMDDistributionBackend<SIMD8<Double>>.sub(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .mul(a, b):
-            SIMD8DistributionBackend.mul(
+            SIMDDistributionBackend<SIMD8<Double>>.mul(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .div(a, b):
-            SIMD8DistributionBackend.div(
+            SIMDDistributionBackend<SIMD8<Double>>.div(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
-        case let .neg(x): SIMD8DistributionBackend.neg(evalExpr(x, using: &backend, cache: &cache))
-        case let .exp(x): SIMD8DistributionBackend.exp(evalExpr(x, using: &backend, cache: &cache))
-        case let .log(x): SIMD8DistributionBackend.log(evalExpr(x, using: &backend, cache: &cache))
-        case let .sqrt(x): SIMD8DistributionBackend.sqrt(evalExpr(x, using: &backend, cache: &cache))
-        case let .floor(x): SIMD8DistributionBackend.floor(evalExpr(x, using: &backend, cache: &cache))
+        case let .neg(x): SIMDDistributionBackend<SIMD8<Double>>.neg(evalExpr(x, using: &backend, cache: &cache))
+        case let .exp(x): SIMDDistributionBackend<SIMD8<Double>>.exp(evalExpr(x, using: &backend, cache: &cache))
+        case let .log(x): SIMDDistributionBackend<SIMD8<Double>>.log(evalExpr(x, using: &backend, cache: &cache))
+        case let .sqrt(x): SIMDDistributionBackend<SIMD8<Double>>.sqrt(evalExpr(x, using: &backend, cache: &cache))
+        case let .floor(x): SIMDDistributionBackend<SIMD8<Double>>.floor(evalExpr(x, using: &backend, cache: &cache))
+        case let .erfc(x): SIMDDistributionBackend<SIMD8<Double>>.erfc(evalExpr(x, using: &backend, cache: &cache))
 
         case let .min(a, b):
-            SIMD8DistributionBackend.min(
+            SIMDDistributionBackend<SIMD8<Double>>.min(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .max(a, b):
-            SIMD8DistributionBackend.max(
+            SIMDDistributionBackend<SIMD8<Double>>.max(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .clamp(x, lo, hi):
-            SIMD8DistributionBackend.clamp(
+            SIMDDistributionBackend<SIMD8<Double>>.clamp(
                 evalExpr(x, using: &backend, cache: &cache),
                 min: evalExpr(lo, using: &backend, cache: &cache),
                 max: evalExpr(hi, using: &backend, cache: &cache))
 
         case let .select(m, t, e):
-            SIMD8DistributionBackend.select(
+            SIMDDistributionBackend<SIMD8<Double>>.select(
                 evalMask(m, using: &backend, cache: &cache),
                 then: evalExpr(t, using: &backend, cache: &cache),
                 else: evalExpr(e, using: &backend, cache: &cache))
 
-        case let .normalCDF(x): SIMD8DistributionBackend.normalCDF(evalExpr(x, using: &backend, cache: &cache))
-
         case let .standardNormalInvCDF(u):
-            SIMD8DistributionBackend.standardNormalInvCDF(evalExpr(u, using: &backend, cache: &cache))
+            SIMDDistributionBackend<SIMD8<Double>>.standardNormalInvCDF(evalExpr(u, using: &backend, cache: &cache))
 
         case let .studentTCDF(t, df):
-            SIMD8DistributionBackend.studentTCDF(
+            SIMDDistributionBackend<SIMD8<Double>>.studentTCDF(
                 evalExpr(t, using: &backend, cache: &cache), df: evalExpr(df, using: &backend, cache: &cache))
 
         case let .regularizedLowerGamma(x, s):
-            SIMD8DistributionBackend.regularizedLowerGamma(
+            SIMDDistributionBackend<SIMD8<Double>>.regularizedLowerGamma(
                 x: evalExpr(x, using: &backend, cache: &cache), shape: evalExpr(s, using: &backend, cache: &cache))
 
         case let .regularizedIncompleteBeta(x, a, b):
-            SIMD8DistributionBackend.regularizedIncompleteBeta(
+            SIMDDistributionBackend<SIMD8<Double>>.regularizedIncompleteBeta(
                 x: evalExpr(x, using: &backend, cache: &cache),
                 alpha: evalExpr(a, using: &backend, cache: &cache),
                 beta: evalExpr(b, using: &backend, cache: &cache))
 
         case let .gammaInvCDF(u, s):
-            SIMD8DistributionBackend.gammaInvCDF(
+            SIMDDistributionBackend<SIMD8<Double>>.gammaInvCDF(
                 u: evalExpr(u, using: &backend, cache: &cache), shape: evalExpr(s, using: &backend, cache: &cache))
 
         case let .betaInvCDF(u, a, b):
-            SIMD8DistributionBackend.betaInvCDF(
+            SIMDDistributionBackend<SIMD8<Double>>.betaInvCDF(
                 u: evalExpr(u, using: &backend, cache: &cache),
                 alpha: evalExpr(a, using: &backend, cache: &cache),
                 beta: evalExpr(b, using: &backend, cache: &cache))
 
         case let .poissonInvCDF(u, r):
-            SIMD8DistributionBackend.poissonInvCDF(
+            SIMDDistributionBackend<SIMD8<Double>>.poissonInvCDF(
                 u: evalExpr(u, using: &backend, cache: &cache), rate: evalExpr(r, using: &backend, cache: &cache))
 
         case let .binomialInvCDF(u, t, p):
-            SIMD8DistributionBackend.binomialInvCDF(
+            SIMDDistributionBackend<SIMD8<Double>>.binomialInvCDF(
                 u: evalExpr(u, using: &backend, cache: &cache),
                 trials: evalExpr(t, using: &backend, cache: &cache),
                 probability: evalExpr(p, using: &backend, cache: &cache))
 
         case let .negBinomialInvCDF(u, r, p):
-            SIMD8DistributionBackend.negBinomialInvCDF(
+            SIMDDistributionBackend<SIMD8<Double>>.negBinomialInvCDF(
                 u: evalExpr(u, using: &backend, cache: &cache),
                 successes: evalExpr(r, using: &backend, cache: &cache),
                 probability: evalExpr(p, using: &backend, cache: &cache))
@@ -419,41 +418,42 @@ private enum ASTInterpreter {
 
     static func evalMask(
         _ mask: ASTMask,
-        using backend: inout SIMD8DistributionBackend,
+        using backend: inout SIMDDistributionBackend<SIMD8<Double>>,
         cache: inout [Int: SIMD8<Double>]
     ) -> SIMDMask<SIMD8<Int64>> {
         switch mask {
         case let .lessThan(a, b):
-            SIMD8DistributionBackend.lessThan(
+            SIMDDistributionBackend<SIMD8<Double>>.lessThan(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .lessThanOrEqual(a, b):
-            SIMD8DistributionBackend.lessThanOrEqual(
+            SIMDDistributionBackend<SIMD8<Double>>.lessThanOrEqual(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .greaterThan(a, b):
-            SIMD8DistributionBackend.greaterThan(
+            SIMDDistributionBackend<SIMD8<Double>>.greaterThan(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .greaterThanOrEqual(a, b):
-            SIMD8DistributionBackend.greaterThanOrEqual(
+            SIMDDistributionBackend<SIMD8<Double>>.greaterThanOrEqual(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
         case let .equal(a, b):
-            SIMD8DistributionBackend.equal(
+            SIMDDistributionBackend<SIMD8<Double>>.equal(
                 evalExpr(a, using: &backend, cache: &cache), evalExpr(b, using: &backend, cache: &cache))
 
-        case let .isFinite(x): SIMD8DistributionBackend.isFinite(evalExpr(x, using: &backend, cache: &cache))
+        case let .isFinite(x):
+            SIMDDistributionBackend<SIMD8<Double>>.isFinite(evalExpr(x, using: &backend, cache: &cache))
 
         case let .and(a, b):
-            SIMD8DistributionBackend.and(
+            SIMDDistributionBackend<SIMD8<Double>>.and(
                 evalMask(a, using: &backend, cache: &cache), evalMask(b, using: &backend, cache: &cache))
 
         case let .or(a, b):
-            SIMD8DistributionBackend.or(
+            SIMDDistributionBackend<SIMD8<Double>>.or(
                 evalMask(a, using: &backend, cache: &cache), evalMask(b, using: &backend, cache: &cache))
 
-        case let .not(m): SIMD8DistributionBackend.not(evalMask(m, using: &backend, cache: &cache))
+        case let .not(m): SIMDDistributionBackend<SIMD8<Double>>.not(evalMask(m, using: &backend, cache: &cache))
         }
     }
 }
@@ -464,16 +464,16 @@ extension ASTInterpreter {
         case .constant, .uniform01, .standardNormal:
             return 0
 
-        case let .standardGamma(_, _, s), let .poisson(_, _, s):
+        case let .standardGamma(_, s), let .poisson(_, s):
             return countSelects(s)
 
-        case let .binomial(_, _, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
+        case let .binomial(_, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
             let .min(a, b), let .max(a, b), let .studentTCDF(a, b), let .regularizedLowerGamma(a, b),
             let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
             return countSelects(a) + countSelects(b)
 
         case let .neg(x), let .exp(x), let .log(x), let .sqrt(x), let .floor(x),
-            let .normalCDF(x), let .standardNormalInvCDF(x):
+            let .erfc(x), let .standardNormalInvCDF(x):
             return countSelects(x)
 
         case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),
@@ -490,10 +490,10 @@ extension ASTInterpreter {
         case .constant, .uniform01, .standardNormal:
             return 0
 
-        case let .standardGamma(_, _, s), let .poisson(_, _, s):
+        case let .standardGamma(_, s), let .poisson(_, s):
             return countSpecialInvNormal(s)
 
-        case let .binomial(_, _, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
+        case let .binomial(_, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
             let .min(a, b), let .max(a, b), let .studentTCDF(a, b), let .regularizedLowerGamma(a, b),
             let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
             return countSpecialInvNormal(a) + countSpecialInvNormal(b)
@@ -501,7 +501,7 @@ extension ASTInterpreter {
         case let .neg(x), let .exp(x), let .log(x), let .sqrt(x), let .floor(x):
             return countSpecialInvNormal(x)
 
-        case let .normalCDF(x), let .standardNormalInvCDF(x):
+        case let .erfc(x), let .standardNormalInvCDF(x):
             return 1 + countSpecialInvNormal(x)
 
         case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),
@@ -534,9 +534,12 @@ struct SymbolicBackendTransparencyTests {
                     "\(id) constant folding must eliminate runtime validation selects")
             }
 
-            var eagerBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x9999_0001 &+ UInt64(idx)))
-            var astBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x9999_0001 &+ UInt64(idx)))
-            var dynEvalBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x9999_0001 &+ UInt64(idx)))
+            var eagerBackend = SIMDDistributionBackend<SIMD8<Double>>(
+                rng: DualXoshiro256StarStar(seed: 0x9999_0001 &+ UInt64(idx)))
+            var astBackend = SIMDDistributionBackend<SIMD8<Double>>(
+                rng: DualXoshiro256StarStar(seed: 0x9999_0001 &+ UInt64(idx)))
+            var dynEvalBackend = SIMDDistributionBackend<SIMD8<Double>>(
+                rng: DualXoshiro256StarStar(seed: 0x9999_0001 &+ UInt64(idx)))
 
             var astCache: [Int: SIMD8<Double>] = [:]
             var dynCache: [Int: SIMD8<Double>] = [:]
@@ -573,8 +576,8 @@ struct SymbolicBackendTransparencyTests {
                 ).invCDF(u: u1, latentNormal: nil, using: FoldingBackend.self))
             #expect(ASTInterpreter.countSelects(sumAST.expr) >= 1)
 
-            var astBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x3141_5926))
-            var eagerBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x3141_5926))
+            var astBackend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: 0x3141_5926))
+            var eagerBackend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: 0x3141_5926))
             var copulaCache: [Int: SIMD8<Double>] = [:]
             for (_, drawExpr) in symBackend.emittedDraws {
                 _ = ASTInterpreter.evalExpr(drawExpr, using: &astBackend, cache: &copulaCache)
@@ -584,17 +587,19 @@ struct SymbolicBackendTransparencyTests {
             let (eu0, eu1) = CopulaRecipes.bivariateUniforms(
                 rho: 0.6, kind: .spearman, copula: copula, using: &eagerBackend)
             let etrunc = ScalarDistribution.normal(
-                mean: SIMD8DistributionBackend.constant(1.0), std: SIMD8DistributionBackend.constant(2.0)
+                mean: SIMDDistributionBackend<SIMD8<Double>>.constant(1.0),
+                std: SIMDDistributionBackend<SIMD8<Double>>.constant(2.0)
             ).truncatedInvCDF(
-                u: eu0, min: SIMD8DistributionBackend.constant(0.0), max: SIMD8DistributionBackend.constant(5.0),
-                using: SIMD8DistributionBackend.self)
-            let eagerOut = SIMD8DistributionBackend.add(
+                u: eu0, min: SIMDDistributionBackend<SIMD8<Double>>.constant(0.0),
+                max: SIMDDistributionBackend<SIMD8<Double>>.constant(5.0),
+                using: SIMDDistributionBackend<SIMD8<Double>>.self)
+            let eagerOut = SIMDDistributionBackend<SIMD8<Double>>.add(
                 etrunc,
                 ScalarDistribution.pert(
-                    min: SIMD8DistributionBackend.constant(1.0),
-                    mode: SIMD8DistributionBackend.constant(3.0),
-                    max: SIMD8DistributionBackend.constant(7.0)
-                ).invCDF(u: eu1, latentNormal: nil, using: SIMD8DistributionBackend.self))
+                    min: SIMDDistributionBackend<SIMD8<Double>>.constant(1.0),
+                    mode: SIMDDistributionBackend<SIMD8<Double>>.constant(3.0),
+                    max: SIMDDistributionBackend<SIMD8<Double>>.constant(7.0)
+                ).invCDF(u: eu1, latentNormal: nil, using: SIMDDistributionBackend<SIMD8<Double>>.self))
 
             for lane in 0..<8 {
                 #expect(
@@ -615,17 +620,19 @@ extension SymbolicBackendTransparencyTests {
             let uVal = 0.37
             let zVal = 0.42
 
-            let eagerDist = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self)
+            let eagerDist = DistributionTestCatalog.scalarDistribution(
+                id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self)
             let foldDist = DistributionTestCatalog.scalarDistribution(id: id, using: FoldingBackend.self)
             let dynDist = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
 
-            let eagerCDF = eagerDist.cdf(SIMD8(repeating: xVal), using: SIMD8DistributionBackend.self)
+            let eagerCDF = eagerDist.cdf(SIMD8(repeating: xVal), using: SIMDDistributionBackend<SIMD8<Double>>.self)
             let foldCDF = foldDist.cdf(FoldingBackend.constant(xVal), using: FoldingBackend.self)
             let dynCDF = dynDist.cdf(DynamicSymbolicBackend.constant(xVal), using: DynamicSymbolicBackend.self)
             assertSymbolicMatchesEager(eagerCDF, foldExpr: foldCDF.expr, dynExpr: dynCDF.expr, label: "\(id) cdf")
 
             let eagerInv = eagerDist.invCDF(
-                u: SIMD8(repeating: uVal), latentNormal: SIMD8(repeating: zVal), using: SIMD8DistributionBackend.self)
+                u: SIMD8(repeating: uVal), latentNormal: SIMD8(repeating: zVal),
+                using: SIMDDistributionBackend<SIMD8<Double>>.self)
             let foldInv = foldDist.invCDF(
                 u: FoldingBackend.constant(uVal), latentNormal: FoldingBackend.constant(zVal),
                 using: FoldingBackend.self)
@@ -640,7 +647,7 @@ extension SymbolicBackendTransparencyTests {
 
             let eagerTCDF = eagerDist.truncatedCDF(
                 SIMD8(repeating: xVal), min: SIMD8(repeating: a), max: SIMD8(repeating: b),
-                using: SIMD8DistributionBackend.self)
+                using: SIMDDistributionBackend<SIMD8<Double>>.self)
             let foldTCDF = foldDist.truncatedCDF(
                 FoldingBackend.constant(xVal), min: FoldingBackend.constant(a), max: FoldingBackend.constant(b),
                 using: FoldingBackend.self)
@@ -652,7 +659,7 @@ extension SymbolicBackendTransparencyTests {
 
             let eagerTInv = eagerDist.truncatedInvCDF(
                 u: SIMD8(repeating: uVal), min: SIMD8(repeating: a), max: SIMD8(repeating: b),
-                using: SIMD8DistributionBackend.self)
+                using: SIMDDistributionBackend<SIMD8<Double>>.self)
             let foldTInv = foldDist.truncatedInvCDF(
                 u: FoldingBackend.constant(uVal), min: FoldingBackend.constant(a), max: FoldingBackend.constant(b),
                 using: FoldingBackend.self)
@@ -682,7 +689,7 @@ extension SymbolicBackendTransparencyTests {
                 min: DynamicSymbolicBackend.constant(100.0), max: DynamicSymbolicBackend.constant(50.0),
                 using: &dynBackend)
 
-            var evalBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+            var evalBackend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
             var cache: [Int: SIMD8<Double>] = [:]
             for (_, drawExpr) in dynBackend.emittedDraws {
                 _ = ASTInterpreter.evalExpr(drawExpr, using: &evalBackend, cache: &cache)
@@ -723,8 +730,8 @@ extension SymbolicBackendTransparencyTests {
                 let symUniforms = CopulaRecipes.correlatedUniforms(
                     choleskyRows: cholesky, copula: copula, using: &foldBackend)
 
-                var astBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
-                var eagerBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+                var astBackend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
+                var eagerBackend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
                 var cache: [Int: SIMD8<Double>] = [:]
                 for (_, drawExpr) in foldBackend.emittedDraws {
                     _ = ASTInterpreter.evalExpr(drawExpr, using: &astBackend, cache: &cache)
@@ -762,16 +769,18 @@ extension SymbolicBackendTransparencyTests {
                 min: DynamicSymbolicBackend.constant(min), max: DynamicSymbolicBackend.constant(max),
                 using: &dynBackend)
 
-        var eagerBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
-        var foldEval = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
-        var dynEval = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+        var eagerBackend = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
+        var foldEval = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
+        var dynEval = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: seed))
         var foldCache: [Int: SIMD8<Double>] = [:]
         var dynCache: [Int: SIMD8<Double>] = [:]
         for (_, d) in foldBackend.emittedDraws { _ = ASTInterpreter.evalExpr(d, using: &foldEval, cache: &foldCache) }
         for (_, d) in dynBackend.emittedDraws { _ = ASTInterpreter.evalExpr(d, using: &dynEval, cache: &dynCache) }
 
-        let eagerOut = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self)
-            .truncatedSample(min: SIMD8(repeating: min), max: SIMD8(repeating: max), using: &eagerBackend)
+        let eagerOut = DistributionTestCatalog.scalarDistribution(
+            id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self
+        )
+        .truncatedSample(min: SIMD8(repeating: min), max: SIMD8(repeating: max), using: &eagerBackend)
         let foldOut = ASTInterpreter.evalExpr(foldAST.expr, using: &foldEval, cache: &foldCache)
         let dynOut = ASTInterpreter.evalExpr(dynAST.expr, using: &dynEval, cache: &dynCache)
 
@@ -787,8 +796,8 @@ extension SymbolicBackendTransparencyTests {
         dynExpr: ASTExpr,
         label: String
     ) {
-        var b1 = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 1))
-        var b2 = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 1))
+        var b1 = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: 1))
+        var b2 = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: 1))
         var c1: [Int: SIMD8<Double>] = [:]
         var c2: [Int: SIMD8<Double>] = [:]
         let foldOut = ASTInterpreter.evalExpr(foldExpr, using: &b1, cache: &c1)

@@ -21,7 +21,7 @@ struct CopulaCorrelationTests {
                     let specB = DistributionTestCatalog.spec(for: idB)
 
                     for rho in rhos {
-                        var b = SIMD8DistributionBackend(
+                        var b = SIMDDistributionBackend<SIMD8<Double>>(
                             rng: DualXoshiro256StarStar(seed: 0xCAFE_0001 &+ UInt64(i * 31 + j)))
                         var xs: [Double] = []
                         var ys: [Double] = []
@@ -37,9 +37,9 @@ struct CopulaCorrelationTests {
                             let (u0, u1) = CopulaRecipes.bivariateUniforms(
                                 rho: rho, kind: .spearman, copula: copulaSpec, using: &b)
                             let vx = DistributionTestCatalog.invCDFGeneric(
-                                id: idA, u: u0, using: SIMD8DistributionBackend.self)
+                                id: idA, u: u0, using: SIMDDistributionBackend<SIMD8<Double>>.self)
                             let vy = DistributionTestCatalog.invCDFGeneric(
-                                id: idB, u: u1, using: SIMD8DistributionBackend.self)
+                                id: idB, u: u1, using: SIMDDistributionBackend<SIMD8<Double>>.self)
                             for lane in 0..<8 {
                                 u0s.append(u0[lane])
                                 u1s.append(u1[lane])
@@ -104,8 +104,8 @@ struct CopulaCorrelationTests {
         var tLower = 0
         var tUpper = 0
 
-        var bg = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x1010_2020))
-        var bt = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x1010_2020))
+        var bg = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: 0x1010_2020))
+        var bt = SIMDDistributionBackend<SIMD8<Double>>(rng: DualXoshiro256StarStar(seed: 0x1010_2020))
 
         for _ in 0..<batches {
             let (gu0, gu1) = CopulaRecipes.bivariateUniforms(

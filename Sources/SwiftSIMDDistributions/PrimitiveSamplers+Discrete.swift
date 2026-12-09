@@ -1,8 +1,17 @@
 // MARK: - Public Discrete Stochastic Primitives (SIMD2 / SIMD4 / SIMD8)
 
 extension SIMDDistributions {
-    /// Generates 2 independent `Poisson(rate)` variates for a constant `rate`.
+    /// Generates a `Poisson(rate)` variate.
+    @inline(__always)
     public static func poisson(
+        rate: Double,
+        using rng: inout DualXoshiro256StarStar
+    ) -> Double {
+        poisson2(rate: rate, using: &rng)[0]
+    }
+
+    /// Generates 2 independent `Poisson(rate)` variates for a constant `rate`.
+    public static func poisson2(
         rate: Double,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD2<Double> {
@@ -49,8 +58,18 @@ extension SIMDDistributions {
         PoissonSamplerKernel.nextDynamicSIMD8(rate: rate, rng: &rng)
     }
 
-    /// Generates 2 independent `Binomial(trials, probability)` variates for constant parameters.
+    /// Generates a `Binomial(trials, probability)` variate.
+    @inline(__always)
     public static func binomial(
+        trials: Double,
+        probability: Double,
+        using rng: inout DualXoshiro256StarStar
+    ) -> Double {
+        binomial2(trials: trials, probability: probability, using: &rng)[0]
+    }
+
+    /// Generates 2 independent `Binomial(trials, probability)` variates for constant parameters.
+    public static func binomial2(
         trials: Double,
         probability: Double,
         using rng: inout DualXoshiro256StarStar

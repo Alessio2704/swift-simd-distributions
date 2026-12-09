@@ -24,7 +24,7 @@ struct SpecialAndQuantileGoldenTests {
                     (5.0, 9.99999713348428076e-01)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.normalCDF(SIMD2(repeating: c.x))[0]
+                    let actual = SIMDDistributions.normalCDF(c.x)
                     assertRelClose(actual, c.expected, relTol: 1.0e-12, label: "normalCDF(\(c.x))")
                 }
 
@@ -39,7 +39,7 @@ struct SpecialAndQuantileGoldenTests {
                     (0.9999999999, 6.36134090240405659)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.standardNormalInvCDF(SIMD2(repeating: c.u))[0]
+                    let actual = SIMDDistributions.standardNormalInvCDF(c.u)
                     assertRelClose(actual, c.expected, relTol: 1.0e-8, label: "standardNormalInvCDF(\(c.u))")
                 }
 
@@ -52,7 +52,7 @@ struct SpecialAndQuantileGoldenTests {
                     (5.0, 2.0, 9.81125224324688183e-01)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.studentTCDF(SIMD2(repeating: c.t), df: SIMD2(repeating: c.df))[0]
+                    let actual = SIMDDistributions.studentTCDF(c.t, df: c.df)
                     assertRelClose(actual, c.expected, relTol: 1.0e-12, label: "studentTCDF(\(c.t), \(c.df))")
                 }
 
@@ -65,8 +65,7 @@ struct SpecialAndQuantileGoldenTests {
                     (500.0, 500.0, 5.05947146170760309e-01)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.regularizedLowerGamma(
-                        x: SIMD2(repeating: c.x), shape: SIMD2(repeating: c.a))[0]
+                    let actual = SIMDDistributions.regularizedLowerGamma(x: c.x, shape: c.a)
                     assertRelClose(actual, c.expected, relTol: 1.0e-12, label: "regLowerGamma(\(c.x), \(c.a))")
                 }
 
@@ -79,8 +78,7 @@ struct SpecialAndQuantileGoldenTests {
                     TernaryGoldenCase(a: 0.9, b: 5.0, c: 2.0, expected: 8.85735000000000050e-01)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.regularizedIncompleteBeta(
-                        x: SIMD2(repeating: c.a), alpha: SIMD2(repeating: c.b), beta: SIMD2(repeating: c.c))[0]
+                    let actual = SIMDDistributions.regularizedIncompleteBeta(x: c.a, alpha: c.b, beta: c.c)
                     assertRelClose(
                         actual, c.expected, relTol: 1.0e-12, label: "regIncompleteBeta(\(c.a), \(c.b), \(c.c))")
                 }
@@ -101,8 +99,7 @@ struct SpecialAndQuantileGoldenTests {
                     (0.999, 10.0, 22.6573733090629297)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.gammaInvCDF(u: SIMD2(repeating: c.u), shape: SIMD2(repeating: c.a))[
-                        0]
+                    let actual = SIMDDistributions.gammaInvCDF(u: c.u, shape: c.a)
                     assertRelClose(actual, c.expected, relTol: 1.0e-9, label: "gammaInvCDF(\(c.u), \(c.a))")
                 }
 
@@ -115,8 +112,7 @@ struct SpecialAndQuantileGoldenTests {
                     TernaryGoldenCase(a: 1.0e-6, b: 2.0, c: 5.0, expected: 2.58287829354063617e-04)
                 ]
                 for c in cases {
-                    let actual = SIMDDistributions.betaInvCDF(
-                        u: SIMD2(repeating: c.a), alpha: SIMD2(repeating: c.b), beta: SIMD2(repeating: c.c))[0]
+                    let actual = SIMDDistributions.betaInvCDF(u: c.a, alpha: c.b, beta: c.c)
                     assertRelClose(actual, c.expected, relTol: 1.0e-9, label: "betaInvCDF(\(c.a), \(c.b), \(c.c))")
                 }
 
@@ -162,6 +158,40 @@ struct SpecialAndQuantileGoldenTests {
                 }
             }
         }
+    }
+
+    @Test("Mixed-lane SIMD2 special functions have zero cross-lane contamination")
+    func verifyMixedLaneSIMD2Isolation() {
+        let zMix = SIMDDistributions.standardNormalInvCDF(SIMD2(1.0e-6, 0.5))
+        assertRelClose(zMix[0], SIMDDistributions.standardNormalInvCDF(1.0e-6), relTol: 1.0e-14, label: "zMix[0]")
+        #expect(zMix[1] == 0.0)
+
+        let zNan = SIMDDistributions.standardNormalInvCDF(SIMD2(.nan, 0.975))
+        #expect(zNan[0].isNaN)
+        assertRelClose(zNan[1], SIMDDistributions.standardNormalInvCDF(0.975), relTol: 1.0e-14, label: "zNan[1]")
+
+        let gMix = SIMDDistributions.regularizedLowerGamma(x: SIMD2(0.5, 10.0), shape: SIMD2(3.0, 2.5))
+        assertRelClose(
+            gMix[0], SIMDDistributions.regularizedLowerGamma(x: 0.5, shape: 3.0), relTol: 1.0e-14, label: "gMix[0]")
+        assertRelClose(
+            gMix[1], SIMDDistributions.regularizedLowerGamma(x: 10.0, shape: 2.5), relTol: 1.0e-14, label: "gMix[1]")
+
+        let bMix = SIMDDistributions.regularizedIncompleteBeta(
+            x: SIMD2(0.1, 0.9), alpha: SIMD2(2.0, 5.0), beta: SIMD2(5.0, 2.0))
+        assertRelClose(
+            bMix[0],
+            SIMDDistributions.regularizedIncompleteBeta(x: 0.1, alpha: 2.0, beta: 5.0),
+            relTol: 1.0e-14,
+            label: "bMix[0]")
+        assertRelClose(
+            bMix[1],
+            SIMDDistributions.regularizedIncompleteBeta(x: 0.9, alpha: 5.0, beta: 2.0),
+            relTol: 1.0e-14,
+            label: "bMix[1]")
+
+        let tMix = SIMDDistributions.studentTCDF(SIMD2(-2.5, .infinity), df: SIMD2(3.0, 3.0))
+        assertRelClose(tMix[0], SIMDDistributions.studentTCDF(-2.5, df: 3.0), relTol: 1.0e-14, label: "tMix[0]")
+        #expect(tMix[1] == 1.0)
     }
 
     private func assertRelClose(_ actual: Double, _ expected: Double, relTol: Double, label: String) {
