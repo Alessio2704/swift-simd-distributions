@@ -108,7 +108,7 @@ enum NormalSamplerKernel {
             let halfPiSqrt = (0.5 * Double.pi).squareRoot()
 
             func computeTailArea(_ r: Double) -> Double {
-                r * scalarExp(-0.5 * r * r) + halfPiSqrt * scalarErfc(r * halfSqrt)
+                r * SIMDMath.exp(-0.5 * r * r) + halfPiSqrt * SIMDMath.erfc(r * halfSqrt)
             }
 
             var rLo = 3.5
@@ -117,7 +117,7 @@ enum NormalSamplerKernel {
                 let rMid = 0.5 * (rLo + rHi)
                 let v = computeTailArea(rMid)
                 var xPrev = rMid
-                var fPrev = scalarExp(-0.5 * rMid * rMid)
+                var fPrev = SIMDMath.exp(-0.5 * rMid * rMid)
                 var tooSmall = false
                 for _ in 1..<(count - 1) {
                     let fCurr = fPrev + v / xPrev
@@ -125,7 +125,7 @@ enum NormalSamplerKernel {
                         tooSmall = true
                         break
                     }
-                    xPrev = (-2.0 * scalarLog(fCurr)).squareRoot()
+                    xPrev = (-2.0 * SIMDMath.log(fCurr)).squareRoot()
                     fPrev = fCurr
                 }
                 if tooSmall || (fPrev + v / xPrev > 1.0) {
@@ -142,11 +142,11 @@ enum NormalSamplerKernel {
             var xCoords = [Double](repeating: 0.0, count: count)
             var fCoords = [Double](repeating: 0.0, count: count)
             xCoords[0] = r
-            fCoords[0] = scalarExp(-0.5 * r * r)
+            fCoords[0] = SIMDMath.exp(-0.5 * r * r)
             for i in 1..<(count - 1) {
                 let fCurr = fCoords[i - 1] + v / xCoords[i - 1]
                 fCoords[i] = fCurr
-                xCoords[i] = (-2.0 * scalarLog(fCurr)).squareRoot()
+                xCoords[i] = (-2.0 * SIMDMath.log(fCurr)).squareRoot()
             }
             xCoords[count - 1] = 0.0
             fCoords[count - 1] = 1.0
@@ -242,8 +242,8 @@ enum NormalSamplerKernel {
         while true {
             if curIdx == 0 {
                 while true {
-                    let x = -scalarLog(1.0 - rng.nextUniform01()) * table.invTailR
-                    let y = -scalarLog(1.0 - rng.nextUniform01())
+                    let x = -SIMDMath.log(1.0 - rng.nextUniform01()) * table.invTailR
+                    let y = -SIMDMath.log(1.0 - rng.nextUniform01())
                     if y + y >= x * x {
                         let mag = table.tailR + x
                         return curSigned < 0 ? -mag : mag
@@ -254,7 +254,7 @@ enum NormalSamplerKernel {
             let x = Double(curSigned) * table.wn[curIdx]
             let fBot = table.fn[curIdx - 1]
             let fTop = table.fn[curIdx]
-            if fBot + rng.nextUniform01() * (fTop - fBot) < scalarExp(-0.5 * x * x) {
+            if fBot + rng.nextUniform01() * (fTop - fBot) < SIMDMath.exp(-0.5 * x * x) {
                 return x
             }
 
@@ -467,7 +467,7 @@ extension GammaSamplerKernel {
             let cp = (1.0 / 3.0) / dp.squareRoot()
             let boosted = coldGeOne(d: dp, c: cp, x0: x0, u0: u0, rng: &rng)
             let uBoost = 1.0 - rng.nextUniform01()
-            return scalarExp(scalarLog(boosted) + scalarLog(uBoost) / alpha)
+            return SIMDMath.exp(SIMDMath.log(boosted) + SIMDMath.log(uBoost) / alpha)
         }
         return coldGeOne(d: d, c: c, x0: x0, u0: u0, rng: &rng)
     }
@@ -490,7 +490,7 @@ extension GammaSamplerKernel {
                 if u < 1.0 - 0.0331 * (x2 * x2) {
                     return d * v
                 }
-                if scalarLog(u) < 0.5 * x2 + d * (1.0 - v + scalarLog(v)) {
+                if SIMDMath.log(u) < 0.5 * x2 + d * (1.0 - v + SIMDMath.log(v)) {
                     return d * v
                 }
             }

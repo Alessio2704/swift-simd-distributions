@@ -1,3 +1,5 @@
+import SwiftSIMDMath
+
 // MARK: - Correlation & Copula Specification
 
 /// Specifies how target correlation coefficients map to the underlying copula correlation matrix.
@@ -15,7 +17,7 @@ public enum CorrelationKind: String, CaseIterable, Sendable {
             if rho == 1.0 { return 1.0 }
             if rho == -1.0 { return -1.0 }
             if rho == 0.0 { return 0.0 }
-            return 2.0 * scalarSinPi(rho / 6.0)
+            return 2.0 * SIMDMath.sinpi(rho / 6.0)
 
         case .gaussian:
             return rho

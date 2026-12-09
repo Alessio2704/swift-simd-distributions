@@ -17,7 +17,7 @@ let package = Package(
         .library(name: "SwiftSIMDDistributions", targets: ["SwiftSIMDDistributions"])
     ],
     dependencies: [
-        .package(url: "https://github.com/Alessio2704/swift-simd-math.git", from: "1.1.3")
+        .package(url: "https://github.com/Alessio2704/swift-simd-math.git", from: "1.2.0")
     ],
     targets: [
         .target(

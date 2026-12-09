@@ -1,3 +1,5 @@
+import SwiftSIMDMath
+
 // MARK: - Public Inverse-CDF Quantile Primitives (SIMD2 / SIMD4 / SIMD8)
 
 extension SIMDDistributions {
@@ -201,7 +203,7 @@ enum QuantileKernel {
         guard u.isFinite, a.isFinite, u >= 0.0, u <= 1.0, a > 0.0 else { return .nan }
         if u == 0.0 { return 0.0 }
         if u == 1.0 { return .infinity }
-        if a == 1.0 { return -scalarLog1p(-u) }
+        if a == 1.0 { return -SIMDMath.log1p(-u) }
 
         var x: Double
         if a > 1.0e6 {
@@ -216,7 +218,7 @@ enum QuantileKernel {
             let w = 1.0 - d + z * d.squareRoot()
             x = w > 0.1 ? a * w * w * w : Swift.max(1.0e-12, a * 0.01)
         } else {
-            let x0 = scalarExp((scalarLog(u) + scalarLogGamma(a + 1.0)) / a)
+            let x0 = SIMDMath.exp((SIMDMath.log(u) + SIMDMath.lgamma(a + 1.0)) / a)
             x = (x0.isFinite && x0 > 0.0) ? x0 : Double.leastNormalMagnitude
         }
 
@@ -233,7 +235,7 @@ enum QuantileKernel {
         }
         x = Swift.min(Swift.max(x, lo > 0.0 ? lo : Double.leastNormalMagnitude), hi)
 
-        let logGammaA = scalarLogGamma(a)
+        let logGammaA = SIMDMath.lgamma(a)
         var prevSpan = hi - lo
         for iter in 0..<64 {
             let f = SIMDDistributions.regularizedLowerGamma(x: x, shape: a) - u
@@ -244,7 +246,7 @@ enum QuantileKernel {
             let allowHalley = iter.isMultiple(of: 2) || span <= 0.5 * prevSpan
             let ratio = (a - 1.0) / x - 1.0
             let next = halleyBracketStep(
-                x: x, lo: lo, hi: hi, f: f, logPdf: (a - 1.0) * scalarLog(x) - x - logGammaA,
+                x: x, lo: lo, hi: hi, f: f, logPdf: (a - 1.0) * SIMDMath.log(x) - x - logGammaA,
                 dLogPdf: ratio, allowHalley: allowHalley)
             prevSpan = span
             if next == x { break }
@@ -258,11 +260,11 @@ enum QuantileKernel {
         if u == 0.0 { return 0.0 }
         if u == 1.0 { return 1.0 }
         if a == 1.0, b == 1.0 { return u }
-        if a == 1.0 { return 1.0 - scalarPow(1.0 - u, 1.0 / b) }
-        if b == 1.0 { return scalarPow(u, 1.0 / a) }
+        if a == 1.0 { return 1.0 - SIMDMath.pow(1.0 - u, 1.0 / b) }
+        if b == 1.0 { return SIMDMath.pow(u, 1.0 / a) }
         if u > 0.5 { return 1.0 - betaInvCDF(u: 1.0 - u, alpha: b, beta: a) }
 
-        let logBeta = scalarLogGamma(a) + scalarLogGamma(b) - scalarLogGamma(a + b)
+        let logBeta = SIMDMath.lgamma(a) + SIMDMath.lgamma(b) - SIMDMath.lgamma(a + b)
         var x = betaInitialGuess(u: u, alpha: a, beta: b, logBeta: logBeta)
         if a > 1.0e6, b > 1.0e6 { return x }
         var lo = 0.0
@@ -279,7 +281,7 @@ enum QuantileKernel {
             let dLogPdf = (a - 1.0) / x - (b - 1.0) / (1.0 - x)
             let next = halleyBracketStep(
                 x: x, lo: lo, hi: hi, f: f,
-                logPdf: (a - 1.0) * scalarLog(x) + (b - 1.0) * scalarLog1p(-x) - logBeta,
+                logPdf: (a - 1.0) * SIMDMath.log(x) + (b - 1.0) * SIMDMath.log1p(-x) - logBeta,
                 dLogPdf: dLogPdf, allowHalley: allowHalley)
             prevSpan = span
             if next == x { break }
@@ -299,7 +301,7 @@ enum QuantileKernel {
     ) -> Double {
         let midpoint = (lo > 0.0 && hi > 100.0 * lo) ? (lo * hi).squareRoot() : 0.5 * (lo + hi)
         guard allowHalley else { return midpoint }
-        let pdf = scalarExp(logPdf)
+        let pdf = SIMDMath.exp(logPdf)
         guard pdf > 1.0e-300 else { return midpoint }
         let newton = f / pdf
         let denom = 1.0 - 0.5 * newton * dLogPdf
@@ -309,8 +311,8 @@ enum QuantileKernel {
     }
 
     private static func betaInitialGuess(u: Double, alpha a: Double, beta b: Double, logBeta: Double) -> Double {
-        let logTail = scalarLog(u * a) + logBeta
-        let xTail = scalarExp(logTail / a)
+        let logTail = SIMDMath.log(u * a) + logBeta
+        let xTail = SIMDMath.exp(logTail / a)
         let mean = a / (a + b)
         if xTail.isFinite, xTail > 0.0, xTail < mean, a < 2.0 || b <= 0.5 || u <= 0.01 {
             return Swift.min(Swift.max(xTail, Double.leastNormalMagnitude), 1.0 - 1.0e-15)
@@ -322,7 +324,7 @@ enum QuantileKernel {
             let t = 1.0 / (2.0 * b - 1.0)
             let h = 2.0 / (s + t)
             let w = z * (h + r).squareRoot() / h - (t - s) * (r + 5.0 / 6.0 - 2.0 / (3.0 * h))
-            let approx = a / (a + b * scalarExp(2.0 * w))
+            let approx = a / (a + b * SIMDMath.exp(2.0 * w))
             if approx.isFinite, approx > 0.0, approx < 1.0 { return approx }
         }
         return (xTail.isFinite && xTail > 0.0 && xTail < 1.0) ? xTail : mean
@@ -337,7 +339,7 @@ extension QuantileKernel {
 
         if lambda <= 30.0 {
             var k = 0
-            var pmf = scalarExp(-lambda)
+            var pmf = SIMDMath.exp(-lambda)
             var cdf = pmf
             while cdf < u, k < 512 {
                 k += 1
@@ -367,8 +369,8 @@ extension QuantileKernel {
         let nInt = Int(Swift.min(n, maxExactIntDouble))
         if n <= 64.0, p <= 0.5 {
             var k = 0
-            let logOneMinusP = scalarLog1p(-p)
-            var pmf = scalarExp(n * logOneMinusP)
+            let logOneMinusP = SIMDMath.log1p(-p)
+            var pmf = SIMDMath.exp(n * logOneMinusP)
             var cdf = pmf
             let odds = p / (1.0 - p)
             while cdf < u, k < nInt {
@@ -402,7 +404,7 @@ extension QuantileKernel {
         let mean = r * q / p
         if mean <= 30.0 {
             var k = 0
-            var pmf = scalarExp(r * scalarLog(p))
+            var pmf = SIMDMath.exp(r * SIMDMath.log(p))
             var cdf = pmf
             while cdf < u, k < 512 {
                 k += 1

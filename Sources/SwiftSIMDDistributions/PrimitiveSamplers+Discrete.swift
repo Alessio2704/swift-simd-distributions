@@ -1,3 +1,5 @@
+import SwiftSIMDMath
+
 // MARK: - Public Discrete Stochastic Primitives (SIMD2 / SIMD4 / SIMD8)
 
 extension SIMDDistributions {
@@ -139,7 +141,7 @@ enum PoissonSamplerKernel {
             let slam = lambda.squareRoot()
             let bVal = 0.931 + 2.53 * slam
             self.lambda = lambda
-            self.logLambda = scalarLog(lambda)
+            self.logLambda = SIMDMath.log(lambda)
             self.b = bVal
             self.a = -0.059 + 0.02483 * bVal
             self.invAlpha = 1.1239 + 1.1328 / (bVal - 3.4)
@@ -153,7 +155,7 @@ enum PoissonSamplerKernel {
         guard rate.isFinite, rate >= 0.0 else { return SIMD2<Double>(repeating: .nan) }
         if rate == 0.0 { return .zero }
         if rate < 10.0 {
-            let expNeg = scalarExp(-rate)
+            let expNeg = SIMDMath.exp(-rate)
             return SIMD2<Double>(
                 sampleKnuth(expNegLambda: expNeg, rng: &rng.rng0),
                 sampleKnuth(expNegLambda: expNeg, rng: &rng.rng1)
@@ -171,7 +173,7 @@ enum PoissonSamplerKernel {
         guard rate.isFinite, rate >= 0.0 else { return SIMD4<Double>(repeating: .nan) }
         if rate == 0.0 { return .zero }
         if rate < 10.0 {
-            let expNeg = scalarExp(-rate)
+            let expNeg = SIMDMath.exp(-rate)
             var out = SIMD4<Double>.zero
             for lane in 0..<4 {
                 out[lane] =
@@ -197,7 +199,7 @@ enum PoissonSamplerKernel {
         guard rate.isFinite, rate >= 0.0 else { return SIMD8<Double>(repeating: .nan) }
         if rate == 0.0 { return .zero }
         if rate < 10.0 {
-            let expNeg = scalarExp(-rate)
+            let expNeg = SIMDMath.exp(-rate)
             var out = SIMD8<Double>.zero
             for lane in 0..<8 {
                 out[lane] =
@@ -253,7 +255,7 @@ enum PoissonSamplerKernel {
     private static func sampleDynamic(rate: Double, rng: inout Xoshiro256StarStar) -> Double {
         guard rate.isFinite, rate >= 0.0 else { return .nan }
         if rate == 0.0 { return 0.0 }
-        if rate < 10.0 { return sampleKnuth(expNegLambda: scalarExp(-rate), rng: &rng) }
+        if rate < 10.0 { return sampleKnuth(expNegLambda: SIMDMath.exp(-rate), rng: &rng) }
         return samplePTRS(constants: PTRSConstants(lambda: rate), rng: &rng)
     }
 
@@ -277,8 +279,8 @@ enum PoissonSamplerKernel {
             if kDouble < 0.0 { continue }
             if us >= 0.07, v <= constants.vr { return kDouble }
             if us < 0.013, v > us { continue }
-            let lhs = scalarLog(v * constants.invAlpha / (constants.a / (us * us) + constants.b))
-            let rhs = constants.negLambda + kDouble * constants.logLambda - scalarLogGamma(kDouble + 1.0)
+            let lhs = SIMDMath.log(v * constants.invAlpha / (constants.a / (us * us) + constants.b))
+            let rhs = constants.negLambda + kDouble * constants.logLambda - SIMDMath.lgamma(kDouble + 1.0)
             if lhs <= rhs { return kDouble }
         }
     }
@@ -297,7 +299,7 @@ enum BinomialSamplerKernel {
             let flip = p > 0.5
             let qVal = flip ? 1.0 - p : p
             self.n = n
-            self.p0 = scalarPow(1.0 - qVal, n)
+            self.p0 = SIMDMath.pow(1.0 - qVal, n)
             self.ratio = qVal / (1.0 - qVal)
             self.flipped = flip
         }
@@ -359,9 +361,9 @@ enum BinomialSamplerKernel {
             self.g = (n + 1.0) * rVal
             self.ratio = rVal
             self.npq = npqVal
-            self.logRatio = scalarLog(rVal)
-            self.logGammaMPlus1 = scalarLogGamma(mVal + 1.0)
-            self.logGammaNMinusMPlus1 = scalarLogGamma(n - mVal + 1.0)
+            self.logRatio = SIMDMath.log(rVal)
+            self.logGammaMPlus1 = SIMDMath.lgamma(mVal + 1.0)
+            self.logGammaNMinusMPlus1 = SIMDMath.lgamma(n - mVal + 1.0)
         }
     }
 
@@ -573,12 +575,12 @@ extension BinomialSamplerKernel {
             return (x.rounded(.down), v)
         }
         if u <= constants.p3 {
-            let y = (constants.xl + scalarLog(vInit) / constants.lambdaL).rounded(.down)
+            let y = (constants.xl + SIMDMath.log(vInit) / constants.lambdaL).rounded(.down)
             if y < 0.0 { return nil }
             let v = vInit * (u - constants.p2) * constants.lambdaL
             return (y, v)
         }
-        let y = (constants.xr - scalarLog(vInit) / constants.lambdaR).rounded(.down)
+        let y = (constants.xr - SIMDMath.log(vInit) / constants.lambdaR).rounded(.down)
         if y > constants.n { return nil }
         let v = vInit * (u - constants.p3) * constants.lambdaR
         return (y, v)
@@ -592,15 +594,15 @@ extension BinomialSamplerKernel {
                 (k / constants.npq)
                 * ((k * (k / 3.0 + 0.625) + 1.0 / 6.0) / constants.npq + 0.5)
             let t = -k * k / (2.0 * constants.npq)
-            let logV = scalarLog(v)
+            let logV = SIMDMath.log(v)
             if logV < t - rho { return true }
             if logV > t + rho { return false }
         }
         let logAcceptance =
             constants.logGammaMPlus1 + constants.logGammaNMinusMPlus1
-            - scalarLogGamma(y + 1.0) - scalarLogGamma(constants.n - y + 1.0)
+            - SIMDMath.lgamma(y + 1.0) - SIMDMath.lgamma(constants.n - y + 1.0)
             + (y - constants.m) * constants.logRatio
-        return scalarLog(v) <= logAcceptance
+        return SIMDMath.log(v) <= logAcceptance
     }
 
     private static func acceptBTPERecurrence(
