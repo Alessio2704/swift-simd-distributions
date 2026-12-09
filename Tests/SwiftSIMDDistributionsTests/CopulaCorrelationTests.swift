@@ -11,11 +11,7 @@ struct CopulaCorrelationTests {
         let batches = n / 8
 
         for copulaKind in CopulaKind.allCases {
-            let copulaSpec: CopulaSpec =
-                switch copulaKind {
-                case .gaussian: .gaussian
-                case .studentT: .studentT(df: 5.0)
-                }
+            let copulaSpec = DistributionTestCatalog.copulaSpec(for: copulaKind, studentTDF: 5.0)
 
             for i in dists.indices {
                 for j in i..<dists.count {
@@ -149,7 +145,7 @@ struct CopulaCorrelationTests {
         let batches = n / 8
 
         for copulaKind in CopulaKind.allCases {
-            let copula: CopulaSpec = copulaKind == .gaussian ? .gaussian : .studentT(df: 6.0)
+            let copula = DistributionTestCatalog.copulaSpec(for: copulaKind, studentTDF: 6.0)
             var rng = DualXoshiro256StarStar(seed: 0x4444_8888)
             var cols = [[Double]](repeating: [], count: 4)
             for i in 0..<4 { cols[i].reserveCapacity(n) }

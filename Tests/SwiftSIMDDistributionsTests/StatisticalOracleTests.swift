@@ -82,7 +82,14 @@ struct StatisticalOracleTests {
                 }
 
             case .multivariate:
-                verifyDirichlet(using: &rng, sampleCount: sampleCount)
+                switch id {
+                case .dirichlet:
+                    verifyDirichlet(using: &rng, sampleCount: sampleCount)
+
+                case .uniform, .normal, .triangular, .pert, .logNormal, .studentT, .beta, .gamma, .exponential,
+                    .bernoulli, .categorical, .discreteUniform, .geometric, .poisson, .negativeBinomial, .binomial:
+                    preconditionFailure("\(id) is not multivariate")
+                }
             }
         }
     }

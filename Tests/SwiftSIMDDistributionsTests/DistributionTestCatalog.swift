@@ -207,4 +207,11 @@ enum DistributionTestCatalog {
             preconditionFailure("Dirichlet is multivariate; not a scalar distribution")
         }
     }
+
+    static func copulaSpec(for kind: CopulaKind, studentTDF: Double = 5.0) -> CopulaSpec {
+        switch kind {
+        case .gaussian: .gaussian
+        case .studentT: .studentT(df: studentTDF)
+        }
+    }
 }

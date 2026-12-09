@@ -555,7 +555,7 @@ struct SymbolicBackendTransparencyTests {
         }
 
         for copulaKind in CopulaKind.allCases {
-            let copula: CopulaSpec = copulaKind == .gaussian ? .gaussian : .studentT(df: 4.0)
+            let copula = DistributionTestCatalog.copulaSpec(for: copulaKind, studentTDF: 4.0)
             var symBackend = FoldingBackend()
             let (u0, u1) = CopulaRecipes.bivariateUniforms(
                 rho: 0.6, kind: .spearman, copula: copula, using: &symBackend)
@@ -716,7 +716,7 @@ extension SymbolicBackendTransparencyTests {
         for (mIdx, rawRows) in [matrix3, matrix4].enumerated() {
             let cholesky = CopulaLinearAlgebra.cholesky(rawRows: rawRows, kind: .spearman)
             for (cIdx, copulaKind) in CopulaKind.allCases.enumerated() {
-                let copula: CopulaSpec = copulaKind == .gaussian ? .gaussian : .studentT(df: 4.0)
+                let copula = DistributionTestCatalog.copulaSpec(for: copulaKind, studentTDF: 4.0)
                 let seed = 0x5555_0001 &+ UInt64(mIdx * 8 + cIdx)
 
                 var foldBackend = FoldingBackend()

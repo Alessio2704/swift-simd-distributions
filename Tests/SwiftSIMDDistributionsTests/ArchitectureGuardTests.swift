@@ -4,15 +4,12 @@ import Testing
 
 @Suite("Layer 8: Architecture, Catalog & Purity Guard Tests")
 struct ArchitectureGuardTests {
-    @Test("Sources and Tests forbid default: on catalog enums, and Sources forbid RealModule/Foundation/SIMD16")
+    @Test("Sources and Tests forbid default: and copulaKind==; Sources forbid RealModule/Foundation/SIMD16")
     func verifySourceHygiene() throws {
         let root = Self.repositoryRoot()
-        let sourcesDir = root.appendingPathComponent("Sources/SwiftSIMDDistributions", isDirectory: true)
-        let testsDir = root.appendingPathComponent("Tests/SwiftSIMDDistributionsTests", isDirectory: true)
-        let sourceFiles = try Self.collectSwiftFiles(in: sourcesDir)
-        let testFiles = try Self.collectSwiftFiles(in: testsDir)
-        #expect(!sourceFiles.isEmpty)
-        #expect(!testFiles.isEmpty)
+        let sourceFiles = try Self.collectSwiftFiles(in: root.appendingPathComponent("Sources/SwiftSIMDDistributions"))
+        let testFiles = try Self.collectSwiftFiles(in: root.appendingPathComponent("Tests/SwiftSIMDDistributionsTests"))
+        #expect(!sourceFiles.isEmpty && !testFiles.isEmpty)
 
         let hasSwitchDefault: (String) -> Bool = { text in
             text.split(separator: "\n", omittingEmptySubsequences: false).contains { line in
@@ -33,60 +30,176 @@ struct ArchitectureGuardTests {
             let content = try String(contentsOf: file, encoding: .utf8)
             let name = file.lastPathComponent
             #expect(!hasSwitchDefault(content), "\(name) must not use `default:` in exhaustive switches")
+            #expect(!content.contains("copulaKind == "), "\(name) must switch exhaustively on CopulaKind")
         }
     }
 
-    @Test("Every public SIMD-parameterized SIMDDistributions API exposes all SIMDVectorWidth.allCases widths")
-    func verifySIMDWidthSymmetry() throws {
+    @Test("Every public SIMDDistributions API is registered in Catalog.swift and exposes all SIMDVectorWidth widths")
+    func verifyBidirectionalPublicAPISymmetry() throws {
         let root = Self.repositoryRoot()
-        let sourcesDir = root.appendingPathComponent("Sources/SwiftSIMDDistributions", isDirectory: true)
-        let sourceFiles = try Self.collectSwiftFiles(in: sourcesDir)
-        let requiredWidths = Set(SIMDVectorWidth.allCases.map(\.swiftTypeName))
+        let sourceFiles = try Self.collectSwiftFiles(in: root.appendingPathComponent("Sources/SwiftSIMDDistributions"))
+        let (paramWidths, returnTypes) = try Self.scanSIMDDistributionsAPIs(in: sourceFiles)
 
-        var discovered: [String: Set<String>] = [:]
-        let sigRegex = try NSRegularExpression(
-            pattern: #"public static func (\w+)\([^)]*(SIMD\d+<Double>)"#, options: [])
+        let expectedParam = Self.expectedParameterizedNames()
+        let expectedReturn = Self.expectedReturnSuffixedWidths()
+        let allKnownNames = expectedParam.union(Set(expectedReturn.keys))
 
-        for file in sourceFiles {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            let nsText = text as NSString
-            let matches = sigRegex.matches(in: text, options: [], range: NSRange(location: 0, length: nsText.length))
-            for m in matches {
-                let name = nsText.substring(with: m.range(at: 1))
-                let widthType = nsText.substring(with: m.range(at: 2))
-                discovered[name, default: []].insert(widthType)
-            }
+        for name in Set(paramWidths.keys).union(Set(returnTypes.keys)).sorted() {
+            #expect(allKnownNames.contains(name), "Unregistered public SIMDDistributions API '\(name)'")
         }
 
-        #expect(!discovered.isEmpty)
-        for (name, widths) in discovered.sorted(by: { $0.key < $1.key }) {
+        let requiredWidths = Set(SIMDVectorWidth.allCases.map(\.swiftTypeName))
+        for name in expectedParam.sorted() {
+            let widths = paramWidths[name] ?? []
+            #expect(widths == requiredWidths, "Public API '\(name)' expected \(requiredWidths.sorted()), got \(widths)")
+        }
+        for (name, expectedReturnWidth) in expectedReturn.sorted(by: { $0.key < $1.key }) {
+            let returns = returnTypes[name] ?? []
             #expect(
-                widths == requiredWidths,
-                "Public API '\(name)' must expose \(requiredWidths.sorted()), found \(widths.sorted())")
+                returns.contains(expectedReturnWidth), "Public API '\(name)' missing return '\(expectedReturnWidth)'")
         }
     }
 
-    @Test("Every DistributionID is wired into DistributionTestCatalog and SIMDVectorWidth matches SIMD2/4/8")
+    @Test("Every DistributionID, DistributionCategory, and SIMDVectorWidth is wired into Catalog & TestCatalog")
     func verifyCatalogCompleteness() {
         #expect(SIMDVectorWidth.allCases.map(\.laneCount) == [2, 4, 8])
         #expect(
             Set(SIMDVectorWidth.allCases.map(\.swiftTypeName)) == ["SIMD2<Double>", "SIMD4<Double>", "SIMD8<Double>"])
 
+        for category in DistributionCategory.allCases {
+            #expect(
+                DistributionID.allCases.contains { $0.category == category },
+                "Category '\(category)' has zero DistributionIDs")
+        }
+
         for id in DistributionID.allCases {
             #expect(!id.requiredPrimitives.isEmpty, "\(id) must declare at least one StochasticPrimitive")
             if id.isScalarCorrelatable {
-                let spec = DistributionTestCatalog.spec(for: id)
-                #expect(spec.id == id)
+                #expect(DistributionTestCatalog.spec(for: id).id == id)
+                #expect(
+                    DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self).id == id)
+                #expect(
+                    DistributionTestCatalog.invalidScalarDistribution(id: id, using: SIMD8DistributionBackend.self).id
+                        == id)
             }
         }
     }
 
-    @Test("CopulaLinearAlgebra rejects non-PSD, asymmetric, and out-of-range correlation matrices")
-    func verifyCopulaMatrixValidation() {
+    @Test("CopulaLinearAlgebra and CopulaSpec enforce PSD, symmetry, bounds, and valid df")
+    func verifyCopulaMatrixValidation() async {
         let valid2x2 = [[1.0, 0.5], [0.5, 1.0]]
         let chol = CopulaLinearAlgebra.cholesky(rawRows: valid2x2, kind: .spearman)
-        #expect(chol.count == 2)
-        #expect(chol[0][0] == 1.0)
+        #expect(chol.count == 2 && chol[0][0] == 1.0)
+
+        await #expect(processExitsWith: .failure) {
+            let nonPSD = [[1.0, 0.9, 0.9], [0.9, 1.0, -0.9], [0.9, -0.9, 1.0]]
+            _ = CopulaLinearAlgebra.cholesky(rawRows: nonPSD, kind: .gaussian)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = CopulaLinearAlgebra.cholesky(rawRows: [[1.0, 0.5], [0.2, 1.0]], kind: .gaussian)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = CopulaLinearAlgebra.cholesky(rawRows: [[1.0, 1.2], [1.2, 1.0]], kind: .gaussian)
+        }
+        await #expect(processExitsWith: .failure) {
+            _ = CopulaLinearAlgebra.cholesky(rawRows: [[0.9, 0.0], [0.0, 1.0]], kind: .gaussian)
+        }
+        await #expect(processExitsWith: .failure) {
+            CopulaSpec.studentT(df: 0.0).validate()
+        }
+    }
+}
+
+// MARK: - Catalog & Source Scanning Helpers
+
+extension ArchitectureGuardTests {
+    private static func expectedParameterizedNames() -> Set<String> {
+        var names: Set<String> = []
+        for id in DistributionID.allCases {
+            names.insert(id.rawValue)
+            if id.isScalarCorrelatable {
+                names.insert("\(id.rawValue)CDF")
+                names.insert(id == .negativeBinomial ? "negBinomialInvCDF" : "\(id.rawValue)InvCDF")
+            }
+        }
+        for fn in SpecialFunctionID.allCases { names.insert(fn.rawValue) }
+        for q in QuantilePrimitiveID.allCases { names.insert(q.rawValue) }
+        return names
+    }
+
+    private static func expectedReturnSuffixedWidths() -> [String: String] {
+        var expected: [String: String] = [:]
+        for width in SIMDVectorWidth.allCases {
+            let suffix = width == .lanes2 ? "" : "\(width.laneCount)"
+            for prim in StochasticPrimitive.allCases where prim != .uniform01 {
+                expected["\(prim.rawValue)\(suffix)"] = width.swiftTypeName
+            }
+            expected["correlatedUniforms\(width.laneCount)"] = width.swiftTypeName
+        }
+        return expected
+    }
+
+    private static func scanSIMDDistributionsAPIs(
+        in files: [URL]
+    ) throws -> (paramWidths: [String: Set<String>], returnTypes: [String: Set<String>]) {
+        var paramWidths: [String: Set<String>] = [:]
+        var returnTypes: [String: Set<String>] = [:]
+        let sigRegex = try NSRegularExpression(
+            pattern: #"public static func (\w+)\(([\s\S]*?)\)\s*->\s*([^\n{]+)"#, options: [])
+        let widthRegex = try NSRegularExpression(pattern: #"SIMD\d+<Double>"#, options: [])
+
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for block in simdDistributionsExtensionBlocks(in: text) {
+                let nsBlock = block as NSString
+                let matches = sigRegex.matches(
+                    in: block, options: [], range: NSRange(location: 0, length: nsBlock.length))
+                for m in matches {
+                    let name = nsBlock.substring(with: m.range(at: 1))
+                    let params = nsBlock.substring(with: m.range(at: 2))
+                    let ret = nsBlock.substring(with: m.range(at: 3)).trimmingCharacters(in: .whitespaces)
+                    let nsParams = params as NSString
+                    for wm in widthRegex.matches(
+                        in: params, options: [], range: NSRange(location: 0, length: nsParams.length))
+                    {
+                        paramWidths[name, default: []].insert(nsParams.substring(with: wm.range))
+                    }
+                    let nsRet = ret as NSString
+                    for wm in widthRegex.matches(
+                        in: ret, options: [], range: NSRange(location: 0, length: nsRet.length))
+                    {
+                        returnTypes[name, default: []].insert(nsRet.substring(with: wm.range))
+                    }
+                }
+            }
+        }
+        return (paramWidths, returnTypes)
+    }
+
+    private static func simdDistributionsExtensionBlocks(in text: String) -> [String] {
+        var blocks: [String] = []
+        var active = false
+        var current: [String] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+            if line.hasPrefix("extension SIMDDistributions") {
+                if active { blocks.append(current.joined(separator: "\n")) }
+                active = true
+                current = [line]
+                continue
+            }
+            if active,
+                line.hasPrefix("public ") || line.hasPrefix("enum ") || line.hasPrefix("struct ")
+                    || line.hasPrefix("extension ")
+            {
+                blocks.append(current.joined(separator: "\n"))
+                active = false
+                current = []
+                continue
+            }
+            if active { current.append(line) }
+        }
+        if active { blocks.append(current.joined(separator: "\n")) }
+        return blocks
     }
 
     private static func repositoryRoot(testFilePath: StaticString = #filePath) -> URL {
