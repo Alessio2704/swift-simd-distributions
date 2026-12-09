@@ -147,4 +147,64 @@ enum DistributionTestCatalog {
     ) -> B.Value {
         scalarDistribution(id: id, using: B.self).invCDF(u: u, using: B.self)
     }
+
+    static func invalidScalarDistribution<B: DistributionBackend>(
+        id: DistributionID,
+        using _: B.Type
+    ) -> ScalarDistribution<B.Value> {
+        switch id {
+        case .uniform:
+            .uniform(min: B.constant(5.0), max: B.constant(2.0))
+
+        case .normal:
+            .normal(mean: B.constant(0.0), std: B.constant(-1.0))
+
+        case .triangular:
+            .triangular(min: B.constant(10.0), mode: B.constant(5.0), max: B.constant(15.0))
+
+        case .pert:
+            .pert(min: B.constant(10.0), mode: B.constant(5.0), max: B.constant(15.0))
+
+        case .logNormal:
+            .logNormal(mu: B.constant(0.0), sigma: B.constant(-0.5))
+
+        case .studentT:
+            .studentT(df: B.constant(-2.0), loc: B.constant(0.0), scale: B.constant(1.0))
+
+        case .beta:
+            .beta(alpha: B.constant(-1.0), beta: B.constant(2.0))
+
+        case .gamma:
+            .gamma(shape: B.constant(-1.0), scale: B.constant(2.0))
+
+        case .exponential:
+            .exponential(rate: B.constant(-1.0))
+
+        case .bernoulli:
+            .bernoulli(probability: B.constant(1.5))
+
+        case .categorical:
+            .categorical(
+                weights: [B.constant(-1.0), B.constant(2.0)],
+                values: [B.constant(1.0), B.constant(2.0)])
+
+        case .discreteUniform:
+            .discreteUniform(min: B.constant(5.0), max: B.constant(2.0))
+
+        case .geometric:
+            .geometric(probability: B.constant(0.0))
+
+        case .poisson:
+            .poisson(rate: B.constant(-2.0))
+
+        case .negativeBinomial:
+            .negativeBinomial(successes: B.constant(-1.0), probability: B.constant(0.5))
+
+        case .binomial:
+            .binomial(trials: B.constant(10.0), probability: B.constant(1.5))
+
+        case .dirichlet:
+            preconditionFailure("Dirichlet is multivariate; not a scalar distribution")
+        }
+    }
 }

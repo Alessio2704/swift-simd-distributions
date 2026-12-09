@@ -456,7 +456,9 @@ private enum ASTInterpreter {
         case let .not(m): SIMD8DistributionBackend.not(evalMask(m, using: &backend, cache: &cache))
         }
     }
+}
 
+extension ASTInterpreter {
     static func countSelects(_ expr: ASTExpr) -> Int {
         switch expr {
         case .constant, .uniform01, .standardNormal:
@@ -480,6 +482,34 @@ private enum ASTInterpreter {
 
         case let .select(_, t, e):
             return 1 + countSelects(t) + countSelects(e)
+        }
+    }
+
+    static func countSpecialInvNormal(_ expr: ASTExpr) -> Int {
+        switch expr {
+        case .constant, .uniform01, .standardNormal:
+            return 0
+
+        case let .standardGamma(_, _, s), let .poisson(_, _, s):
+            return countSpecialInvNormal(s)
+
+        case let .binomial(_, _, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
+            let .min(a, b), let .max(a, b), let .studentTCDF(a, b), let .regularizedLowerGamma(a, b),
+            let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
+            return countSpecialInvNormal(a) + countSpecialInvNormal(b)
+
+        case let .neg(x), let .exp(x), let .log(x), let .sqrt(x), let .floor(x):
+            return countSpecialInvNormal(x)
+
+        case let .normalCDF(x), let .standardNormalInvCDF(x):
+            return 1 + countSpecialInvNormal(x)
+
+        case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),
+            let .betaInvCDF(a, b, c), let .binomialInvCDF(a, b, c), let .negBinomialInvCDF(a, b, c):
+            return countSpecialInvNormal(a) + countSpecialInvNormal(b) + countSpecialInvNormal(c)
+
+        case let .select(_, t, e):
+            return countSpecialInvNormal(t) + countSpecialInvNormal(e)
         }
     }
 }
@@ -571,6 +601,205 @@ struct SymbolicBackendTransparencyTests {
                     StatisticalHelpers.ulpDistance(eagerOut[lane], astOut[lane]) <= 1,
                     "\(copulaKind) symbolic copula+truncated divergence at lane \(lane)")
             }
+        }
+    }
+}
+
+extension SymbolicBackendTransparencyTests {
+    @Test("All 16 scalar distributions match eager SIMD8 across CDF, InvCDF, latentNormal, and Truncated recipes")
+    func verifyAllScalarRecipesSymbolicParity() {
+        for (idx, id) in DistributionID.scalarCorrelatableCases.enumerated() {
+            let spec = DistributionTestCatalog.spec(for: id)
+            let (a, b) = spec.truncationTwoSided
+            let xVal = 0.5 * (a + b)
+            let uVal = 0.37
+            let zVal = 0.42
+
+            let eagerDist = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self)
+            let foldDist = DistributionTestCatalog.scalarDistribution(id: id, using: FoldingBackend.self)
+            let dynDist = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
+
+            let eagerCDF = eagerDist.cdf(SIMD8(repeating: xVal), using: SIMD8DistributionBackend.self)
+            let foldCDF = foldDist.cdf(FoldingBackend.constant(xVal), using: FoldingBackend.self)
+            let dynCDF = dynDist.cdf(DynamicSymbolicBackend.constant(xVal), using: DynamicSymbolicBackend.self)
+            assertSymbolicMatchesEager(eagerCDF, foldExpr: foldCDF.expr, dynExpr: dynCDF.expr, label: "\(id) cdf")
+
+            let eagerInv = eagerDist.invCDF(
+                u: SIMD8(repeating: uVal), latentNormal: SIMD8(repeating: zVal), using: SIMD8DistributionBackend.self)
+            let foldInv = foldDist.invCDF(
+                u: FoldingBackend.constant(uVal), latentNormal: FoldingBackend.constant(zVal),
+                using: FoldingBackend.self)
+            let dynInv = dynDist.invCDF(
+                u: DynamicSymbolicBackend.constant(uVal), latentNormal: DynamicSymbolicBackend.constant(zVal),
+                using: DynamicSymbolicBackend.self)
+            assertSymbolicMatchesEager(eagerInv, foldExpr: foldInv.expr, dynExpr: dynInv.expr, label: "\(id) invCDF")
+
+            if id == .normal || id == .logNormal {
+                #expect(ASTInterpreter.countSpecialInvNormal(foldInv.expr) == 0, "\(id) should skip erfc/invCDF")
+            }
+
+            let eagerTCDF = eagerDist.truncatedCDF(
+                SIMD8(repeating: xVal), min: SIMD8(repeating: a), max: SIMD8(repeating: b),
+                using: SIMD8DistributionBackend.self)
+            let foldTCDF = foldDist.truncatedCDF(
+                FoldingBackend.constant(xVal), min: FoldingBackend.constant(a), max: FoldingBackend.constant(b),
+                using: FoldingBackend.self)
+            let dynTCDF = dynDist.truncatedCDF(
+                DynamicSymbolicBackend.constant(xVal), min: DynamicSymbolicBackend.constant(a),
+                max: DynamicSymbolicBackend.constant(b), using: DynamicSymbolicBackend.self)
+            assertSymbolicMatchesEager(
+                eagerTCDF, foldExpr: foldTCDF.expr, dynExpr: dynTCDF.expr, label: "\(id) truncatedCDF")
+
+            let eagerTInv = eagerDist.truncatedInvCDF(
+                u: SIMD8(repeating: uVal), min: SIMD8(repeating: a), max: SIMD8(repeating: b),
+                using: SIMD8DistributionBackend.self)
+            let foldTInv = foldDist.truncatedInvCDF(
+                u: FoldingBackend.constant(uVal), min: FoldingBackend.constant(a), max: FoldingBackend.constant(b),
+                using: FoldingBackend.self)
+            let dynTInv = dynDist.truncatedInvCDF(
+                u: DynamicSymbolicBackend.constant(uVal), min: DynamicSymbolicBackend.constant(a),
+                max: DynamicSymbolicBackend.constant(b), using: DynamicSymbolicBackend.self)
+            assertSymbolicMatchesEager(
+                eagerTInv, foldExpr: foldTInv.expr, dynExpr: dynTInv.expr, label: "\(id) truncatedInvCDF")
+
+            verifyTruncatedSampleSymbolicParity(id: id, seedOffset: idx, min: a, max: b)
+        }
+    }
+
+    @Test("Dynamic invalid parameters and reversed truncation bounds propagate NaN across all 16 scalar distributions")
+    func verifyDynamicInvalidNaNPropagation() {
+        for (idx, id) in DistributionID.scalarCorrelatableCases.enumerated() {
+            let seed = 0x7777_0001 &+ UInt64(idx)
+            var dynBackend = DynamicSymbolicBackend()
+            let invalidDist = DistributionTestCatalog.invalidScalarDistribution(
+                id: id, using: DynamicSymbolicBackend.self)
+            let validDist = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
+
+            let sampleAST = invalidDist.sample(using: &dynBackend)
+            let cdfAST = invalidDist.cdf(DynamicSymbolicBackend.constant(0.5), using: DynamicSymbolicBackend.self)
+            let invAST = invalidDist.invCDF(u: DynamicSymbolicBackend.constant(0.5), using: DynamicSymbolicBackend.self)
+            let truncAST = validDist.truncatedSample(
+                min: DynamicSymbolicBackend.constant(100.0), max: DynamicSymbolicBackend.constant(50.0),
+                using: &dynBackend)
+
+            var evalBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+            var cache: [Int: SIMD8<Double>] = [:]
+            for (_, drawExpr) in dynBackend.emittedDraws {
+                _ = ASTInterpreter.evalExpr(drawExpr, using: &evalBackend, cache: &cache)
+            }
+            for (name, expr) in [
+                ("sample", sampleAST.expr), ("cdf", cdfAST.expr), ("invCDF", invAST.expr),
+                ("reversedTruncatedSample", truncAST.expr)
+            ] {
+                let out = ASTInterpreter.evalExpr(expr, using: &evalBackend, cache: &cache)
+                for lane in 0..<8 {
+                    #expect(out[lane].isNaN, "\(id) dynamic \(name) lane \(lane) should be NaN, got \(out[lane])")
+                }
+            }
+        }
+    }
+
+    @Test("Multivariate CopulaRecipes.correlatedUniforms matches eager SIMD8 on 3x3 and 4x4 matrices")
+    func verifyMultivariateCopulaSymbolicParity() {
+        let matrix3: [[Double]] = [
+            [1.0, 0.6, -0.3],
+            [0.6, 1.0, 0.2],
+            [-0.3, 0.2, 1.0]
+        ]
+        let matrix4: [[Double]] = [
+            [1.0, 0.5, -0.2, 0.3],
+            [0.5, 1.0, 0.4, -0.1],
+            [-0.2, 0.4, 1.0, 0.25],
+            [0.3, -0.1, 0.25, 1.0]
+        ]
+
+        for (mIdx, rawRows) in [matrix3, matrix4].enumerated() {
+            let cholesky = CopulaLinearAlgebra.cholesky(rawRows: rawRows, kind: .spearman)
+            for (cIdx, copulaKind) in CopulaKind.allCases.enumerated() {
+                let copula: CopulaSpec = copulaKind == .gaussian ? .gaussian : .studentT(df: 4.0)
+                let seed = 0x5555_0001 &+ UInt64(mIdx * 8 + cIdx)
+
+                var foldBackend = FoldingBackend()
+                let symUniforms = CopulaRecipes.correlatedUniforms(
+                    choleskyRows: cholesky, copula: copula, using: &foldBackend)
+
+                var astBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+                var eagerBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+                var cache: [Int: SIMD8<Double>] = [:]
+                for (_, drawExpr) in foldBackend.emittedDraws {
+                    _ = ASTInterpreter.evalExpr(drawExpr, using: &astBackend, cache: &cache)
+                }
+                let eagerUniforms = CopulaRecipes.correlatedUniforms(
+                    choleskyRows: cholesky, copula: copula, using: &eagerBackend)
+
+                #expect(symUniforms.count == eagerUniforms.count)
+                for dim in symUniforms.indices {
+                    let astOut = ASTInterpreter.evalExpr(symUniforms[dim].expr, using: &astBackend, cache: &cache)
+                    for lane in 0..<8 {
+                        #expect(
+                            StatisticalHelpers.ulpDistance(eagerUniforms[dim][lane], astOut[lane]) <= 1,
+                            "Multivariate \(rawRows.count)D \(copulaKind) dim \(dim) lane \(lane) mismatch")
+                    }
+                }
+            }
+        }
+    }
+
+    private func verifyTruncatedSampleSymbolicParity(
+        id: DistributionID,
+        seedOffset: Int,
+        min: Double,
+        max: Double
+    ) {
+        let seed = 0x8888_0001 &+ UInt64(seedOffset)
+        var foldBackend = FoldingBackend()
+        let foldAST = DistributionTestCatalog.scalarDistribution(id: id, using: FoldingBackend.self).truncatedSample(
+            min: FoldingBackend.constant(min), max: FoldingBackend.constant(max), using: &foldBackend)
+
+        var dynBackend = DynamicSymbolicBackend()
+        let dynAST = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
+            .truncatedSample(
+                min: DynamicSymbolicBackend.constant(min), max: DynamicSymbolicBackend.constant(max),
+                using: &dynBackend)
+
+        var eagerBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+        var foldEval = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+        var dynEval = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: seed))
+        var foldCache: [Int: SIMD8<Double>] = [:]
+        var dynCache: [Int: SIMD8<Double>] = [:]
+        for (_, d) in foldBackend.emittedDraws { _ = ASTInterpreter.evalExpr(d, using: &foldEval, cache: &foldCache) }
+        for (_, d) in dynBackend.emittedDraws { _ = ASTInterpreter.evalExpr(d, using: &dynEval, cache: &dynCache) }
+
+        let eagerOut = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self)
+            .truncatedSample(min: SIMD8(repeating: min), max: SIMD8(repeating: max), using: &eagerBackend)
+        let foldOut = ASTInterpreter.evalExpr(foldAST.expr, using: &foldEval, cache: &foldCache)
+        let dynOut = ASTInterpreter.evalExpr(dynAST.expr, using: &dynEval, cache: &dynCache)
+
+        for lane in 0..<8 {
+            #expect(StatisticalHelpers.ulpDistance(eagerOut[lane], foldOut[lane]) <= 1, "\(id) truncatedSample fold")
+            #expect(StatisticalHelpers.ulpDistance(eagerOut[lane], dynOut[lane]) <= 1, "\(id) truncatedSample dyn")
+        }
+    }
+
+    private func assertSymbolicMatchesEager(
+        _ eager: SIMD8<Double>,
+        foldExpr: ASTExpr,
+        dynExpr: ASTExpr,
+        label: String
+    ) {
+        var b1 = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 1))
+        var b2 = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 1))
+        var c1: [Int: SIMD8<Double>] = [:]
+        var c2: [Int: SIMD8<Double>] = [:]
+        let foldOut = ASTInterpreter.evalExpr(foldExpr, using: &b1, cache: &c1)
+        let dynOut = ASTInterpreter.evalExpr(dynExpr, using: &b2, cache: &c2)
+        for lane in 0..<8 {
+            #expect(
+                StatisticalHelpers.ulpDistance(eager[lane], foldOut[lane]) <= 1,
+                "\(label) fold divergence at lane \(lane): \(eager[lane]) vs \(foldOut[lane])")
+            #expect(
+                StatisticalHelpers.ulpDistance(eager[lane], dynOut[lane]) <= 1,
+                "\(label) dyn divergence at lane \(lane): \(eager[lane]) vs \(dynOut[lane])")
         }
     }
 }

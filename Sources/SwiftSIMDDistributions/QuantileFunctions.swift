@@ -186,39 +186,37 @@ enum QuantileKernel {
             let w = 1.0 - d + z * d.squareRoot()
             x = w > 0.1 ? a * w * w * w : Swift.max(1.0e-12, a * 0.01)
         } else {
-            let c = scalarExp(scalarLogGamma(a + 1.0))
-            let x0 = scalarPow(u * c, 1.0 / a)
-            x = (x0.isFinite && x0 > 0.0) ? x0 : 1.0e-12
+            let x0 = scalarExp((scalarLog(u) + scalarLogGamma(a + 1.0)) / a)
+            x = (x0.isFinite && x0 > 0.0) ? x0 : Double.leastNormalMagnitude
         }
 
         var lo = 0.0
-        var hi = Swift.max(x * 2.0, a + 10.0 * a.squareRoot() + 20.0)
+        var hi =
+            a < 1.0 && x < 1.0
+            ? Swift.max(x * 2.0, Double.leastNormalMagnitude * 4.0)
+            : Swift.max(x * 2.0, a + 10.0 * a.squareRoot() + 20.0)
         var expand = 0
-        while expand < 64, SpecialFunctionKernel.regularizedLowerGamma(x: hi, a: a) < u, hi < 1.0e300 {
+        while expand < 128, SpecialFunctionKernel.regularizedLowerGamma(x: hi, a: a) < u, hi < 1.0e300 {
             lo = hi
             hi *= 2.0
             expand += 1
         }
-        x = Swift.min(Swift.max(x, lo == 0.0 ? hi * 1.0e-12 : lo), hi)
+        x = Swift.min(Swift.max(x, lo > 0.0 ? lo : Double.leastNormalMagnitude), hi)
 
         let logGammaA = scalarLogGamma(a)
-        for _ in 0..<48 {
+        var prevSpan = hi - lo
+        for iter in 0..<64 {
             let f = SpecialFunctionKernel.regularizedLowerGamma(x: x, a: a) - u
-            if Swift.abs(f) <= 1.0e-14 { break }
+            if Swift.abs(f) <= 1.0e-14 * Swift.min(1.0, Swift.max(u, 1.0e-12)) { break }
             if f < 0.0 { lo = x } else { hi = x }
-            if hi - lo <= 1.0e-14 * Swift.max(1.0, x) { break }
-
-            let logPdf = (a - 1.0) * scalarLog(x) - x - logGammaA
-            let pdf = scalarExp(logPdf)
-            var next = 0.5 * (lo + hi)
-            if pdf > 1.0e-300 {
-                let newton = f / pdf
-                let ratio = (a - 1.0) / x - 1.0
-                let denom = 1.0 - 0.5 * newton * ratio
-                let step = denom > 0.5 ? newton / denom : newton
-                let cand = x - step
-                if cand > lo, cand < hi { next = cand }
-            }
+            let span = hi - lo
+            if span <= 1.0e-14 * Swift.max(Double.leastNormalMagnitude, x) { break }
+            let allowHalley = iter.isMultiple(of: 2) || span <= 0.5 * prevSpan
+            let ratio = (a - 1.0) / x - 1.0
+            let next = halleyBracketStep(
+                x: x, lo: lo, hi: hi, f: f, logPdf: (a - 1.0) * scalarLog(x) - x - logGammaA,
+                dLogPdf: ratio, allowHalley: allowHalley)
+            prevSpan = span
             if next == x { break }
             x = next
         }
@@ -239,46 +237,65 @@ enum QuantileKernel {
         if a > 1.0e6, b > 1.0e6 { return x }
         var lo = 0.0
         var hi = 1.0
+        var prevSpan = hi - lo
 
-        for _ in 0..<48 {
+        for iter in 0..<64 {
             let f = SpecialFunctionKernel.regularizedIncompleteBeta(x: x, a: a, b: b) - u
-            if Swift.abs(f) <= 1.0e-14 { break }
+            if Swift.abs(f) <= 1.0e-14 * Swift.min(1.0, Swift.max(u, 1.0e-12)) { break }
             if f < 0.0 { lo = x } else { hi = x }
-            if hi - lo <= 1.0e-14 * Swift.max(1.0e-12, x) { break }
-
-            let logPdf = (a - 1.0) * scalarLog(x) + (b - 1.0) * scalarLog1p(-x) - logBeta
-            let pdf = scalarExp(logPdf)
-            var next = 0.5 * (lo + hi)
-            if pdf > 1.0e-300 {
-                let newton = f / pdf
-                let dLogPdf = (a - 1.0) / x - (b - 1.0) / (1.0 - x)
-                let denom = 1.0 - 0.5 * newton * dLogPdf
-                let step = denom > 0.5 ? newton / denom : newton
-                let cand = x - step
-                if cand > lo, cand < hi { next = cand }
-            }
+            let span = hi - lo
+            if span <= 1.0e-14 * Swift.max(Double.leastNormalMagnitude, x) { break }
+            let allowHalley = iter.isMultiple(of: 2) || span <= 0.5 * prevSpan
+            let dLogPdf = (a - 1.0) / x - (b - 1.0) / (1.0 - x)
+            let next = halleyBracketStep(
+                x: x, lo: lo, hi: hi, f: f,
+                logPdf: (a - 1.0) * scalarLog(x) + (b - 1.0) * scalarLog1p(-x) - logBeta,
+                dLogPdf: dLogPdf, allowHalley: allowHalley)
+            prevSpan = span
             if next == x { break }
             x = next
         }
         return x
     }
 
+    private static func halleyBracketStep(
+        x: Double,
+        lo: Double,
+        hi: Double,
+        f: Double,
+        logPdf: Double,
+        dLogPdf: Double,
+        allowHalley: Bool
+    ) -> Double {
+        let midpoint = (lo > 0.0 && hi > 100.0 * lo) ? (lo * hi).squareRoot() : 0.5 * (lo + hi)
+        guard allowHalley else { return midpoint }
+        let pdf = scalarExp(logPdf)
+        guard pdf > 1.0e-300 else { return midpoint }
+        let newton = f / pdf
+        let denom = 1.0 - 0.5 * newton * dLogPdf
+        let step = denom > 0.5 ? newton / denom : newton
+        let cand = x - step
+        return (cand > lo && cand < hi) ? cand : midpoint
+    }
+
     private static func betaInitialGuess(u: Double, alpha a: Double, beta b: Double, logBeta: Double) -> Double {
         let logTail = scalarLog(u * a) + logBeta
         let xTail = scalarExp(logTail / a)
         let mean = a / (a + b)
-        if xTail.isFinite, xTail > 0.0, xTail < mean, a < 2.0 || u < 1.0e-3 {
-            return Swift.min(Swift.max(xTail, 1.0e-15), 1.0 - 1.0e-15)
+        if xTail.isFinite, xTail > 0.0, xTail < mean, a < 2.0 || b <= 0.5 || u <= 0.01 {
+            return Swift.min(Swift.max(xTail, Double.leastNormalMagnitude), 1.0 - 1.0e-15)
         }
-        let z = SpecialFunctionKernel.standardNormalInvCDF(u)
-        let r = (z * z - 3.0) / 6.0
-        let s = 1.0 / (2.0 * a - 1.0)
-        let t = 1.0 / (2.0 * b - 1.0)
-        let h = 2.0 / (s + t)
-        let w = z * (h + r).squareRoot() / h - (t - s) * (r + 5.0 / 6.0 - 2.0 / (3.0 * h))
-        let approx = a / (a + b * scalarExp(2.0 * w))
-        if approx.isFinite, approx > 0.0, approx < 1.0 { return approx }
-        return mean
+        if a > 0.5, b > 0.5 {
+            let z = SpecialFunctionKernel.standardNormalInvCDF(u)
+            let r = (z * z - 3.0) / 6.0
+            let s = 1.0 / (2.0 * a - 1.0)
+            let t = 1.0 / (2.0 * b - 1.0)
+            let h = 2.0 / (s + t)
+            let w = z * (h + r).squareRoot() / h - (t - s) * (r + 5.0 / 6.0 - 2.0 / (3.0 * h))
+            let approx = a / (a + b * scalarExp(2.0 * w))
+            if approx.isFinite, approx > 0.0, approx < 1.0 { return approx }
+        }
+        return (xTail.isFinite && xTail > 0.0 && xTail < 1.0) ? xTail : mean
     }
 }
 
