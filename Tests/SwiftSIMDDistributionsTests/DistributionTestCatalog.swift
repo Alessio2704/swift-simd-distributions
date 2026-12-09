@@ -69,138 +69,75 @@ enum DistributionTestCatalog {
 
     static let dirichletAlphas: [Double] = [2.0, 5.0, 3.0]
 
+    static func scalarDistribution<B: DistributionBackend>(
+        id: DistributionID,
+        using _: B.Type
+    ) -> ScalarDistribution<B.Value> {
+        switch id {
+        case .uniform:
+            .uniform(min: B.constant(0.0), max: B.constant(10.0))
+
+        case .normal:
+            .normal(mean: B.constant(3.0), std: B.constant(2.0))
+
+        case .triangular:
+            .triangular(min: B.constant(10.0), mode: B.constant(14.0), max: B.constant(22.0))
+
+        case .pert:
+            .pert(min: B.constant(2.0), mode: B.constant(5.0), max: B.constant(14.0))
+
+        case .logNormal:
+            .logNormal(mu: B.constant(0.2), sigma: B.constant(0.4))
+
+        case .studentT:
+            .studentT(df: B.constant(10.0), loc: B.constant(0.0), scale: B.constant(1.0))
+
+        case .beta:
+            .beta(alpha: B.constant(2.0), beta: B.constant(5.0))
+
+        case .gamma:
+            .gamma(shape: B.constant(3.0), scale: B.constant(2.5))
+
+        case .exponential:
+            .exponential(rate: B.constant(2.0))
+
+        case .bernoulli:
+            .bernoulli(probability: B.constant(0.35))
+
+        case .categorical:
+            .categorical(
+                weights: [B.constant(1.0), B.constant(3.0), B.constant(6.0)],
+                values: [B.constant(10.0), B.constant(20.0), B.constant(50.0)])
+
+        case .discreteUniform:
+            .discreteUniform(min: B.constant(2.0), max: B.constant(7.0))
+
+        case .geometric:
+            .geometric(probability: B.constant(0.3))
+
+        case .poisson:
+            .poisson(rate: B.constant(4.5))
+
+        case .negativeBinomial:
+            .negativeBinomial(successes: B.constant(5.0), probability: B.constant(0.4))
+
+        case .binomial:
+            .binomial(trials: B.constant(20.0), probability: B.constant(0.35))
+
+        case .dirichlet:
+            preconditionFailure("Dirichlet is multivariate; use dirichletAlphas")
+        }
+    }
+
     static func sampleGeneric<B: DistributionBackend>(
         id: DistributionID,
         using backend: inout B
     ) -> B.Value {
-        switch id {
-        case .uniform:
-            DistributionRecipes.uniformSample(min: B.constant(0.0), max: B.constant(10.0), using: &backend)
-
-        case .normal:
-            DistributionRecipes.normalSample(mean: B.constant(3.0), std: B.constant(2.0), using: &backend)
-
-        case .triangular:
-            DistributionRecipes.triangularSample(
-                min: B.constant(10.0), mode: B.constant(14.0), max: B.constant(22.0), using: &backend)
-
-        case .pert:
-            DistributionRecipes.pertSample(
-                min: B.constant(2.0), mode: B.constant(5.0), max: B.constant(14.0), using: &backend)
-
-        case .logNormal:
-            DistributionRecipes.logNormalSample(mu: B.constant(0.2), sigma: B.constant(0.4), using: &backend)
-
-        case .studentT:
-            DistributionRecipes.studentTSample(
-                df: B.constant(10.0), loc: B.constant(0.0), scale: B.constant(1.0), using: &backend)
-
-        case .beta:
-            DistributionRecipes.betaSample(alpha: B.constant(2.0), beta: B.constant(5.0), using: &backend)
-
-        case .gamma:
-            DistributionRecipes.gammaSample(shape: B.constant(3.0), scale: B.constant(2.5), using: &backend)
-
-        case .exponential:
-            DistributionRecipes.exponentialSample(rate: B.constant(2.0), using: &backend)
-
-        case .bernoulli:
-            DistributionRecipes.bernoulliSample(probability: B.constant(0.35), using: &backend)
-
-        case .categorical:
-            DistributionRecipes.categoricalSample(
-                weights: [B.constant(1.0), B.constant(3.0), B.constant(6.0)],
-                values: [B.constant(10.0), B.constant(20.0), B.constant(50.0)],
-                using: &backend)
-
-        case .discreteUniform:
-            DistributionRecipes.discreteUniformSample(min: B.constant(2.0), max: B.constant(7.0), using: &backend)
-
-        case .geometric:
-            DistributionRecipes.geometricSample(probability: B.constant(0.3), using: &backend)
-
-        case .poisson:
-            DistributionRecipes.poissonSample(rate: B.constant(4.5), using: &backend)
-
-        case .negativeBinomial:
-            DistributionRecipes.negativeBinomialSample(
-                successes: B.constant(5.0), probability: B.constant(0.4), using: &backend)
-
-        case .binomial:
-            DistributionRecipes.binomialSample(
-                trials: B.constant(20.0), probability: B.constant(0.35), using: &backend)
-
-        case .dirichlet:
-            DistributionRecipes.dirichletSample(
+        if id == .dirichlet {
+            return DistributionRecipes.dirichletSample(
                 alphas: dirichletAlphas.map { B.constant($0) }, using: &backend)[0]
         }
-    }
-
-    static func cdfGeneric<B: DistributionBackend>(
-        id: DistributionID,
-        x: B.Value,
-        using _: B.Type
-    ) -> B.Value {
-        switch id {
-        case .uniform:
-            DistributionRecipes.uniformCDF(x, min: B.constant(0.0), max: B.constant(10.0), using: B.self)
-
-        case .normal:
-            DistributionRecipes.normalCDF(x, mean: B.constant(3.0), std: B.constant(2.0), using: B.self)
-
-        case .triangular:
-            DistributionRecipes.triangularCDF(
-                x, min: B.constant(10.0), mode: B.constant(14.0), max: B.constant(22.0), using: B.self)
-
-        case .pert:
-            DistributionRecipes.pertCDF(
-                x, min: B.constant(2.0), mode: B.constant(5.0), max: B.constant(14.0), using: B.self)
-
-        case .logNormal:
-            DistributionRecipes.logNormalCDF(x, mu: B.constant(0.2), sigma: B.constant(0.4), using: B.self)
-
-        case .studentT:
-            DistributionRecipes.studentTCDF(
-                x, df: B.constant(10.0), loc: B.constant(0.0), scale: B.constant(1.0), using: B.self)
-
-        case .beta:
-            DistributionRecipes.betaCDF(x, alpha: B.constant(2.0), beta: B.constant(5.0), using: B.self)
-
-        case .gamma:
-            DistributionRecipes.gammaCDF(x, shape: B.constant(3.0), scale: B.constant(2.5), using: B.self)
-
-        case .exponential:
-            DistributionRecipes.exponentialCDF(x, rate: B.constant(2.0), using: B.self)
-
-        case .bernoulli:
-            DistributionRecipes.bernoulliCDF(x, probability: B.constant(0.35), using: B.self)
-
-        case .categorical:
-            DistributionRecipes.categoricalCDF(
-                x,
-                weights: [B.constant(1.0), B.constant(3.0), B.constant(6.0)],
-                values: [B.constant(10.0), B.constant(20.0), B.constant(50.0)],
-                using: B.self)
-
-        case .discreteUniform:
-            DistributionRecipes.discreteUniformCDF(x, min: B.constant(2.0), max: B.constant(7.0), using: B.self)
-
-        case .geometric:
-            DistributionRecipes.geometricCDF(x, probability: B.constant(0.3), using: B.self)
-
-        case .poisson:
-            DistributionRecipes.poissonCDF(x, rate: B.constant(4.5), using: B.self)
-
-        case .negativeBinomial:
-            DistributionRecipes.negativeBinomialCDF(
-                x, successes: B.constant(5.0), probability: B.constant(0.4), using: B.self)
-
-        case .binomial:
-            DistributionRecipes.binomialCDF(x, trials: B.constant(20.0), probability: B.constant(0.35), using: B.self)
-
-        case .dirichlet:
-            preconditionFailure("Dirichlet does not have a scalar CDF")
-        }
+        return scalarDistribution(id: id, using: B.self).sample(using: &backend)
     }
 
     static func invCDFGeneric<B: DistributionBackend>(
@@ -208,66 +145,6 @@ enum DistributionTestCatalog {
         u: B.Value,
         using _: B.Type
     ) -> B.Value {
-        switch id {
-        case .uniform:
-            DistributionRecipes.uniformInvCDF(u: u, min: B.constant(0.0), max: B.constant(10.0), using: B.self)
-
-        case .normal:
-            DistributionRecipes.normalInvCDF(u: u, mean: B.constant(3.0), std: B.constant(2.0), using: B.self)
-
-        case .triangular:
-            DistributionRecipes.triangularInvCDF(
-                u: u, min: B.constant(10.0), mode: B.constant(14.0), max: B.constant(22.0), using: B.self)
-
-        case .pert:
-            DistributionRecipes.pertInvCDF(
-                u: u, min: B.constant(2.0), mode: B.constant(5.0), max: B.constant(14.0), using: B.self)
-
-        case .logNormal:
-            DistributionRecipes.logNormalInvCDF(u: u, mu: B.constant(0.2), sigma: B.constant(0.4), using: B.self)
-
-        case .studentT:
-            DistributionRecipes.studentTInvCDF(
-                u: u, df: B.constant(10.0), loc: B.constant(0.0), scale: B.constant(1.0), using: B.self)
-
-        case .beta:
-            DistributionRecipes.betaInvCDF(u: u, alpha: B.constant(2.0), beta: B.constant(5.0), using: B.self)
-
-        case .gamma:
-            DistributionRecipes.gammaInvCDF(u: u, shape: B.constant(3.0), scale: B.constant(2.5), using: B.self)
-
-        case .exponential:
-            DistributionRecipes.exponentialInvCDF(u: u, rate: B.constant(2.0), using: B.self)
-
-        case .bernoulli:
-            DistributionRecipes.bernoulliInvCDF(u: u, probability: B.constant(0.35), using: B.self)
-
-        case .categorical:
-            DistributionRecipes.categoricalInvCDF(
-                u: u,
-                weights: [B.constant(1.0), B.constant(3.0), B.constant(6.0)],
-                values: [B.constant(10.0), B.constant(20.0), B.constant(50.0)],
-                using: B.self)
-
-        case .discreteUniform:
-            DistributionRecipes.discreteUniformInvCDF(u: u, min: B.constant(2.0), max: B.constant(7.0), using: B.self)
-
-        case .geometric:
-            DistributionRecipes.geometricInvCDF(u: u, probability: B.constant(0.3), using: B.self)
-
-        case .poisson:
-            DistributionRecipes.poissonInvCDF(u: u, rate: B.constant(4.5), using: B.self)
-
-        case .negativeBinomial:
-            DistributionRecipes.negativeBinomialInvCDF(
-                u: u, successes: B.constant(5.0), probability: B.constant(0.4), using: B.self)
-
-        case .binomial:
-            DistributionRecipes.binomialInvCDF(
-                u: u, trials: B.constant(20.0), probability: B.constant(0.35), using: B.self)
-
-        case .dirichlet:
-            preconditionFailure("Dirichlet does not have a scalar inverse CDF")
-        }
+        scalarDistribution(id: id, using: B.self).invCDF(u: u, using: B.self)
     }
 }

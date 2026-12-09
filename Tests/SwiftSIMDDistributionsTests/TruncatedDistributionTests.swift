@@ -58,6 +58,16 @@ struct TruncatedDistributionTests {
                 }
             }
 
+            // Verify direct truncatedSample(min:max:using:) produces valid in-bounds draws
+            var sampleBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x2222_0000 &+ UInt64(idx)))
+            let dist = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self)
+            #expect(dist.id == id)
+            let directSample = dist.truncatedSample(
+                min: SIMD8(repeating: a), max: SIMD8(repeating: b), using: &sampleBackend)
+            for lane in 0..<8 {
+                #expect(directSample[lane].isFinite && directSample[lane] >= a && directSample[lane] <= b)
+            }
+
             // Invalid reversed bounds must produce NaN
             let inv = truncatedInvCDF(id: id, u: SIMD8(repeating: 0.5), min: 100.0, max: 50.0)
             for lane in 0..<8 {
@@ -72,34 +82,11 @@ struct TruncatedDistributionTests {
         min: Double?,
         max: Double?
     ) -> SIMD8<Double> {
-        let minVec = min.map { SIMD8<Double>(repeating: $0) }
-        let maxVec = max.map { SIMD8<Double>(repeating: $0) }
-        if id == .categorical {
-            return TruncatedRecipes.categoricalTruncatedInvCDF(
-                u: u,
-                weights: [SIMD8(repeating: 1.0), SIMD8(repeating: 3.0), SIMD8(repeating: 6.0)],
-                values: [SIMD8(repeating: 10.0), SIMD8(repeating: 20.0), SIMD8(repeating: 50.0)],
-                min: minVec,
-                max: maxVec,
-                using: SIMD8DistributionBackend.self)
-        }
-        if id.isDiscrete {
-            return TruncatedRecipes.discreteTruncatedInvCDF(
-                u: u,
-                min: minVec,
-                max: maxVec,
-                baseCDF: { DistributionTestCatalog.cdfGeneric(id: id, x: $0, using: SIMD8DistributionBackend.self) },
-                baseInvCDF: { prob in
-                    DistributionTestCatalog.invCDFGeneric(id: id, u: prob, using: SIMD8DistributionBackend.self)
-                },
-                using: SIMD8DistributionBackend.self)
-        }
-        return TruncatedRecipes.continuousTruncatedInvCDF(
+        let dist = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD8DistributionBackend.self)
+        return dist.truncatedInvCDF(
             u: u,
-            min: minVec,
-            max: maxVec,
-            baseCDF: { DistributionTestCatalog.cdfGeneric(id: id, x: $0, using: SIMD8DistributionBackend.self) },
-            baseInvCDF: { DistributionTestCatalog.invCDFGeneric(id: id, u: $0, using: SIMD8DistributionBackend.self) },
+            min: min.map { SIMD8<Double>(repeating: $0) },
+            max: max.map { SIMD8<Double>(repeating: $0) },
             using: SIMD8DistributionBackend.self)
     }
 
@@ -109,30 +96,11 @@ struct TruncatedDistributionTests {
         min: Double?,
         max: Double?
     ) -> SIMD2<Double> {
-        let minVec = min.map { SIMD2<Double>(repeating: $0) }
-        let maxVec = max.map { SIMD2<Double>(repeating: $0) }
-        if id == .categorical {
-            return TruncatedRecipes.categoricalTruncatedCDF(
-                x,
-                weights: [SIMD2(repeating: 1.0), SIMD2(repeating: 3.0), SIMD2(repeating: 6.0)],
-                values: [SIMD2(repeating: 10.0), SIMD2(repeating: 20.0), SIMD2(repeating: 50.0)],
-                min: minVec,
-                max: maxVec,
-                using: SIMD2DistributionBackend.self)
-        }
-        if id.isDiscrete {
-            return TruncatedRecipes.discreteTruncatedCDF(
-                x,
-                min: minVec,
-                max: maxVec,
-                baseCDF: { DistributionTestCatalog.cdfGeneric(id: id, x: $0, using: SIMD2DistributionBackend.self) },
-                using: SIMD2DistributionBackend.self)
-        }
-        return TruncatedRecipes.continuousTruncatedCDF(
+        let dist = DistributionTestCatalog.scalarDistribution(id: id, using: SIMD2DistributionBackend.self)
+        return dist.truncatedCDF(
             x,
-            min: minVec,
-            max: maxVec,
-            baseCDF: { DistributionTestCatalog.cdfGeneric(id: id, x: $0, using: SIMD2DistributionBackend.self) },
+            min: min.map { SIMD2<Double>(repeating: $0) },
+            max: max.map { SIMD2<Double>(repeating: $0) },
             using: SIMD2DistributionBackend.self)
     }
 }

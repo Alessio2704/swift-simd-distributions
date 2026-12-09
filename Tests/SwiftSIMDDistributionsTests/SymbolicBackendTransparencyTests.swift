@@ -529,29 +529,18 @@ struct SymbolicBackendTransparencyTests {
             var symBackend = FoldingBackend()
             let (u0, u1) = CopulaRecipes.bivariateUniforms(
                 rho: 0.6, kind: .spearman, copula: copula, using: &symBackend)
-            let trunc = TruncatedRecipes.continuousTruncatedInvCDF(
-                u: u0,
-                min: FoldingBackend.constant(0.0),
-                max: FoldingBackend.constant(5.0),
-                baseCDF: { val in
-                    DistributionRecipes.normalCDF(
-                        val, mean: FoldingBackend.constant(1.0), std: FoldingBackend.constant(2.0),
-                        using: FoldingBackend.self)
-                },
-                baseInvCDF: { prob in
-                    DistributionRecipes.normalInvCDF(
-                        u: prob, mean: FoldingBackend.constant(1.0), std: FoldingBackend.constant(2.0),
-                        using: FoldingBackend.self)
-                },
+            let trunc = ScalarDistribution.normal(
+                mean: FoldingBackend.constant(1.0), std: FoldingBackend.constant(2.0)
+            ).truncatedInvCDF(
+                u: u0, min: FoldingBackend.constant(0.0), max: FoldingBackend.constant(5.0),
                 using: FoldingBackend.self)
             let sumAST = FoldingBackend.add(
                 trunc,
-                DistributionRecipes.pertInvCDF(
-                    u: u1,
+                ScalarDistribution.pert(
                     min: FoldingBackend.constant(1.0),
                     mode: FoldingBackend.constant(3.0),
-                    max: FoldingBackend.constant(7.0),
-                    using: FoldingBackend.self))
+                    max: FoldingBackend.constant(7.0)
+                ).invCDF(u: u1, latentNormal: nil, using: FoldingBackend.self))
             #expect(ASTInterpreter.countSelects(sumAST.expr) >= 1)
 
             var astBackend = SIMD8DistributionBackend(rng: DualXoshiro256StarStar(seed: 0x3141_5926))
@@ -564,29 +553,18 @@ struct SymbolicBackendTransparencyTests {
 
             let (eu0, eu1) = CopulaRecipes.bivariateUniforms(
                 rho: 0.6, kind: .spearman, copula: copula, using: &eagerBackend)
-            let etrunc = TruncatedRecipes.continuousTruncatedInvCDF(
-                u: eu0,
-                min: SIMD8DistributionBackend.constant(0.0),
-                max: SIMD8DistributionBackend.constant(5.0),
-                baseCDF: { val in
-                    DistributionRecipes.normalCDF(
-                        val, mean: SIMD8DistributionBackend.constant(1.0), std: SIMD8DistributionBackend.constant(2.0),
-                        using: SIMD8DistributionBackend.self)
-                },
-                baseInvCDF: { prob in
-                    DistributionRecipes.normalInvCDF(
-                        u: prob, mean: SIMD8DistributionBackend.constant(1.0),
-                        std: SIMD8DistributionBackend.constant(2.0), using: SIMD8DistributionBackend.self)
-                },
+            let etrunc = ScalarDistribution.normal(
+                mean: SIMD8DistributionBackend.constant(1.0), std: SIMD8DistributionBackend.constant(2.0)
+            ).truncatedInvCDF(
+                u: eu0, min: SIMD8DistributionBackend.constant(0.0), max: SIMD8DistributionBackend.constant(5.0),
                 using: SIMD8DistributionBackend.self)
             let eagerOut = SIMD8DistributionBackend.add(
                 etrunc,
-                DistributionRecipes.pertInvCDF(
-                    u: eu1,
+                ScalarDistribution.pert(
                     min: SIMD8DistributionBackend.constant(1.0),
                     mode: SIMD8DistributionBackend.constant(3.0),
-                    max: SIMD8DistributionBackend.constant(7.0),
-                    using: SIMD8DistributionBackend.self))
+                    max: SIMD8DistributionBackend.constant(7.0)
+                ).invCDF(u: eu1, latentNormal: nil, using: SIMD8DistributionBackend.self))
 
             for lane in 0..<8 {
                 #expect(
