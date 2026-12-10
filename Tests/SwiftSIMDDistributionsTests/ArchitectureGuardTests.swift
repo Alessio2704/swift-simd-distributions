@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSIMDDistributions
+import SwiftSIMDDistributionsTestSupport
 import Testing
 
 @Suite("Architecture, Catalog & Purity Guard Tests")
@@ -86,13 +87,13 @@ struct ArchitectureGuardTests {
         for id in DistributionID.allCases {
             #expect(!id.requiredPrimitives.isEmpty, "\(id) must declare at least one StochasticPrimitive")
             if id.isScalarCorrelatable {
-                #expect(DistributionTestCatalog.spec(for: id).id == id)
+                #expect(DistributionOracleCatalog.spec(for: id).id == id)
                 #expect(
-                    DistributionTestCatalog.scalarDistribution(
+                    DistributionOracleCatalog.scalarDistribution(
                         id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self
                     ).id == id)
                 #expect(
-                    DistributionTestCatalog.invalidScalarDistribution(
+                    DistributionOracleCatalog.invalidScalarDistribution(
                         id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self
                     ).id == id)
             }

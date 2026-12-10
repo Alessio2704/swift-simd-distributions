@@ -25,10 +25,12 @@ cd "$REPO_ROOT"
 
 ROOT_SCRATCH_ARGS=()
 STAT_AUDIT_SCRATCH_ARGS=()
+DIST_QUALITY_SCRATCH_ARGS=()
 INDEX_STORE="$REPO_ROOT/.build/out"
 if [ -n "$SCRATCH_BASE" ]; then
     ROOT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/root")
     STAT_AUDIT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/stat-audit")
+    DIST_QUALITY_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/dist-quality")
     INDEX_STORE="$SCRATCH_BASE/root/out"
 fi
 
@@ -53,6 +55,19 @@ if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
 else
     echo "error: GMP/MPFR via pkg-config is required (run ./scripts/setup.sh)" >&2
     exit 1
+fi
+
+DIST_QUALITY_TOOL="$REPO_ROOT/Tools/DistQuality"
+swift build ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} \
+    -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$DIST_QUALITY_TOOL"
+echo "Running Tools/DistQuality unit test suite (StatQualityMetrics, fault injection, stream emitter)..."
+swift test ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_QUALITY_TOOL"
+if [ -n "${CI:-}" ]; then
+    echo "Running deep LLN statistical quality certification (exhaustive)..."
+    swift run ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_QUALITY_TOOL" DistQuality --exhaustive
+else
+    echo "Running deep LLN statistical quality certification (quick)..."
+    swift run ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_QUALITY_TOOL" DistQuality --quick
 fi
 
 echo "✓ All test suites passed."

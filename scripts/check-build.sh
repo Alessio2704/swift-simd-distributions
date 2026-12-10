@@ -34,6 +34,9 @@ FORMAT_PATHS=(
     "Tools/StatAudit/Sources/StatAuditCore"
     "Tools/StatAudit/Sources/StatAudit"
     "Tools/StatAudit/Tests"
+    "Tools/DistQuality/Sources/DistQualityCore"
+    "Tools/DistQuality/Sources/DistQuality"
+    "Tools/DistQuality/Tests"
 )
 
 echo "Running build & static verification checks..."
@@ -73,8 +76,10 @@ elif [ "$OS" = "Darwin" ]; then
 fi
 
 STAT_AUDIT_SCRATCH_ARGS=()
+DIST_QUALITY_SCRATCH_ARGS=()
 if [ -n "$SCRATCH_BASE" ]; then
     STAT_AUDIT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/stat-audit")
+    DIST_QUALITY_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/dist-quality")
 fi
 
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
@@ -85,5 +90,9 @@ else
     echo "error: GMP/MPFR via pkg-config is required (run ./scripts/setup.sh)" >&2
     exit 1
 fi
+
+echo "Compile-checking Tools/DistQuality..."
+swift build ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} \
+    -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/DistQuality"
 
 echo "✓ Build & static verification checks passed."

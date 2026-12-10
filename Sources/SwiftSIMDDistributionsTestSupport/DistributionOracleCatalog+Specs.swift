@@ -3,8 +3,8 @@ import SwiftSIMDMath
 
 // MARK: - Concrete Specs for All 16 Scalar Distributions
 
-extension DistributionTestCatalog {
-    static let uniformSpec = DistributionTestSpec(
+extension DistributionOracleCatalog {
+    static let uniformSpec = DistributionOracleSpec(
         id: .uniform,
         exactMean: 5.0,
         exactStdDev: (100.0 / 12.0).squareRoot(),
@@ -34,7 +34,7 @@ extension DistributionTestCatalog {
         testValues: [-1.0, 0.0, 2.5, 5.0, 9.5, 10.0, 12.0, .nan]
     )
 
-    static let normalSpec = DistributionTestSpec(
+    static let normalSpec = DistributionOracleSpec(
         id: .normal,
         exactMean: 3.0,
         exactStdDev: 2.0,
@@ -64,12 +64,12 @@ extension DistributionTestCatalog {
         testValues: [-4.0, 0.0, 3.0, 5.0, 8.0, -.infinity, .infinity, .nan]
     )
 
-    static let triangularSpec: DistributionTestSpec = {
+    static let triangularSpec: DistributionOracleSpec = {
         let (a, c, b) = (10.0, 14.0, 22.0)
         let variance = (a * a + c * c + b * b - a * c - a * b - c * b) / 18.0
         let skewNum = 2.0.squareRoot() * (a + b - 2.0 * c) * (2.0 * a - b - c) * (a - 2.0 * b + c)
-        let skewDen = 5.0 * StatisticalHelpers.pow(a * a + b * b + c * c - a * b - a * c - b * c, 1.5)
-        return DistributionTestSpec(
+        let skewDen = 5.0 * StatQualityMetrics.pow(a * a + b * b + c * c - a * b - a * c - b * c, 1.5)
+        return DistributionOracleSpec(
             id: .triangular,
             exactMean: (a + c + b) / 3.0,
             exactStdDev: variance.squareRoot(),
@@ -133,9 +133,9 @@ extension DistributionTestCatalog {
         )
     }()
 
-    static let pertSpec: DistributionTestSpec = {
+    static let pertSpec: DistributionOracleSpec = {
         let m = betaMoments(alpha: 2.0, beta: 4.0)
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .pert,
             exactMean: 2.0 + 12.0 * m.mean,
             exactStdDev: 12.0 * m.variance.squareRoot(),
@@ -199,17 +199,17 @@ extension DistributionTestCatalog {
         )
     }()
 
-    static let logNormalSpec: DistributionTestSpec = {
+    static let logNormalSpec: DistributionOracleSpec = {
         let (mu, sigma) = (0.2, 0.4)
         let s2 = sigma * sigma
-        let es2 = StatisticalHelpers.exp(s2)
-        let mean = StatisticalHelpers.exp(mu + 0.5 * s2)
-        let variance = (es2 - 1.0) * StatisticalHelpers.exp(2.0 * mu + s2)
+        let es2 = StatQualityMetrics.exp(s2)
+        let mean = StatQualityMetrics.exp(mu + 0.5 * s2)
+        let variance = (es2 - 1.0) * StatQualityMetrics.exp(2.0 * mu + s2)
         let skew = (es2 + 2.0) * (es2 - 1.0).squareRoot()
         let kurt =
-            StatisticalHelpers.exp(4.0 * s2) + 2.0 * StatisticalHelpers.exp(3.0 * s2) + 3.0
-            * StatisticalHelpers.exp(2.0 * s2) - 6.0
-        return DistributionTestSpec(
+            StatQualityMetrics.exp(4.0 * s2) + 2.0 * StatQualityMetrics.exp(3.0 * s2) + 3.0
+            * StatQualityMetrics.exp(2.0 * s2) - 6.0
+        return DistributionOracleSpec(
             id: .logNormal,
             exactMean: mean,
             exactStdDev: variance.squareRoot(),
@@ -252,7 +252,7 @@ extension DistributionTestCatalog {
         )
     }()
 
-    static let studentTSpec = DistributionTestSpec(
+    static let studentTSpec = DistributionOracleSpec(
         id: .studentT,
         exactMean: 0.0,
         exactStdDev: (10.0 / 8.0).squareRoot(),
@@ -284,9 +284,9 @@ extension DistributionTestCatalog {
         testValues: [-5.0, -1.5, 0.0, 1.5, 5.0, -.infinity, .infinity, .nan]
     )
 
-    static let betaSpec: DistributionTestSpec = {
+    static let betaSpec: DistributionOracleSpec = {
         let m = betaMoments(alpha: 2.0, beta: 5.0)
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .beta,
             exactMean: m.mean,
             exactStdDev: m.variance.squareRoot(),
@@ -327,7 +327,7 @@ extension DistributionTestCatalog {
         )
     }()
 
-    static let gammaSpec = DistributionTestSpec(
+    static let gammaSpec = DistributionOracleSpec(
         id: .gamma,
         exactMean: 7.5,
         exactStdDev: 18.75.squareRoot(),
@@ -367,7 +367,7 @@ extension DistributionTestCatalog {
         testValues: [-1.0, 0.0, 2.5, 7.5, 15.0, 30.0, .infinity, .nan]
     )
 
-    static let exponentialSpec = DistributionTestSpec(
+    static let exponentialSpec = DistributionOracleSpec(
         id: .exponential,
         exactMean: 0.5,
         exactStdDev: 0.5,
@@ -393,11 +393,11 @@ extension DistributionTestCatalog {
         testValues: [-0.5, 0.0, 0.25, 0.5, 1.5, 5.0, .infinity, .nan]
     )
 
-    static let bernoulliSpec: DistributionTestSpec = {
+    static let bernoulliSpec: DistributionOracleSpec = {
         let p = 0.35
         let q = 1.0 - p
         let v = p * q
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .bernoulli,
             exactMean: p,
             exactStdDev: v.squareRoot(),
@@ -426,7 +426,7 @@ extension DistributionTestCatalog {
         )
     }()
 
-    static let categoricalSpec: DistributionTestSpec = {
+    static let categoricalSpec: DistributionOracleSpec = {
         let w = [1.0, 3.0, 6.0]
         let v = [10.0, 20.0, 50.0]
         let probs = [0.1, 0.3, 0.6]
@@ -440,7 +440,7 @@ extension DistributionTestCatalog {
             m3 += p * d * d * d
             m4 += p * d * d * d * d
         }
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .categorical,
             exactMean: mean,
             exactStdDev: m2.squareRoot(),
@@ -505,7 +505,7 @@ extension DistributionTestCatalog {
         )
     }()
 
-    static let discreteUniformSpec = DistributionTestSpec(
+    static let discreteUniformSpec = DistributionOracleSpec(
         id: .discreteUniform,
         exactMean: 4.5,
         exactStdDev: (35.0 / 12.0).squareRoot(),
@@ -557,11 +557,11 @@ extension DistributionTestCatalog {
         testValues: [1.0, 2.0, 3.5, 5.0, 7.0, 8.0, 0.0, .nan]
     )
 
-    static let geometricSpec: DistributionTestSpec = {
+    static let geometricSpec: DistributionOracleSpec = {
         let p = 0.3
         let q = 1.0 - p
         let v = q / (p * p)
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .geometric,
             exactMean: q / p,
             exactStdDev: v.squareRoot(),
@@ -585,14 +585,14 @@ extension DistributionTestCatalog {
             invCDFSIMD2: { SIMDDistributions.geometricInvCDF(u: $0, probability: SIMD2(repeating: 0.3)) },
             invCDFSIMD4: { SIMDDistributions.geometricInvCDF(u: $0, probability: SIMD4(repeating: 0.3)) },
             invCDFSIMD8: { SIMDDistributions.geometricInvCDF(u: $0, probability: SIMD8(repeating: 0.3)) },
-            pmf: { k in k < 0 ? 0.0 : StatisticalHelpers.pow(0.7, Double(k)) * 0.3 },
+            pmf: { k in k < 0 ? 0.0 : StatQualityMetrics.pow(0.7, Double(k)) * 0.3 },
             testValues: [-1.0, 0.0, 1.0, 2.5, 5.0, 10.0, 20.0, .nan]
         )
     }()
 
-    static let poissonSpec: DistributionTestSpec = {
+    static let poissonSpec: DistributionOracleSpec = {
         let lam = 4.5
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .poisson,
             exactMean: lam,
             exactStdDev: lam.squareRoot(),
@@ -616,19 +616,19 @@ extension DistributionTestCatalog {
             invCDFSIMD8: { SIMDDistributions.poissonInvCDF(u: $0, rate: SIMD8(repeating: 4.5)) },
             pmf: { k in
                 guard k >= 0 else { return 0.0 }
-                return StatisticalHelpers.exp(
-                    -lam + Double(k) * StatisticalHelpers.log(lam) - StatisticalHelpers.logGamma(Double(k) + 1.0))
+                return StatQualityMetrics.exp(
+                    -lam + Double(k) * StatQualityMetrics.log(lam) - StatQualityMetrics.logGamma(Double(k) + 1.0))
             },
             testValues: [-1.0, 0.0, 2.0, 4.0, 7.0, 12.0, 20.0, .nan]
         )
     }()
 
-    static let negBinomialSpec: DistributionTestSpec = {
+    static let negBinomialSpec: DistributionOracleSpec = {
         let (r, p) = (5.0, 0.4)
         let q = 1.0 - p
         let mean = r * q / p
         let v = r * q / (p * p)
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .negativeBinomial,
             exactMean: mean,
             exactStdDev: v.squareRoot(),
@@ -690,19 +690,19 @@ extension DistributionTestCatalog {
                 guard k >= 0 else { return 0.0 }
                 let dk = Double(k)
                 let logC =
-                    StatisticalHelpers.logGamma(dk + r) - StatisticalHelpers.logGamma(dk + 1.0)
-                    - StatisticalHelpers.logGamma(r)
-                return StatisticalHelpers.exp(logC + r * StatisticalHelpers.log(p) + dk * StatisticalHelpers.log(q))
+                    StatQualityMetrics.logGamma(dk + r) - StatQualityMetrics.logGamma(dk + 1.0)
+                    - StatQualityMetrics.logGamma(r)
+                return StatQualityMetrics.exp(logC + r * StatQualityMetrics.log(p) + dk * StatQualityMetrics.log(q))
             },
             testValues: [-1.0, 0.0, 3.0, 7.0, 12.0, 20.0, 35.0, .nan]
         )
     }()
 
-    static let binomialSpec: DistributionTestSpec = {
+    static let binomialSpec: DistributionOracleSpec = {
         let (n, p) = (20.0, 0.35)
         let q = 1.0 - p
         let v = n * p * q
-        return DistributionTestSpec(
+        return DistributionOracleSpec(
             id: .binomial,
             exactMean: n * p,
             exactStdDev: v.squareRoot(),
@@ -743,10 +743,10 @@ extension DistributionTestCatalog {
                 guard k >= 0, k <= 20 else { return 0.0 }
                 let dk = Double(k)
                 let logC =
-                    StatisticalHelpers.logGamma(n + 1.0) - StatisticalHelpers.logGamma(dk + 1.0)
-                    - StatisticalHelpers.logGamma(n - dk + 1.0)
-                return StatisticalHelpers.exp(
-                    logC + dk * StatisticalHelpers.log(p) + (n - dk) * StatisticalHelpers.log(q))
+                    StatQualityMetrics.logGamma(n + 1.0) - StatQualityMetrics.logGamma(dk + 1.0)
+                    - StatQualityMetrics.logGamma(n - dk + 1.0)
+                return StatQualityMetrics.exp(
+                    logC + dk * StatQualityMetrics.log(p) + (n - dk) * StatQualityMetrics.log(q))
             },
             testValues: [-1.0, 0.0, 4.0, 7.0, 11.0, 19.0, 20.0, .nan]
         )

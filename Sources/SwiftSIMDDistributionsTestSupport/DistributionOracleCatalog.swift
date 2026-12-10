@@ -1,49 +1,51 @@
-import SwiftSIMDDistributions
-import SwiftSIMDMath
+public import SwiftSIMDDistributions
 
-// MARK: - Single-Source-of-Truth Distribution Test Spec
+// MARK: - Single-Source-of-Truth Distribution Oracle Spec
 
-struct DistributionTestSpec: Sendable {
-    let id: DistributionID
-    let exactMean: Double
-    let exactStdDev: Double
-    let exactSkewness: Double
-    let exactExcessKurtosis: Double
-    let minSupport: Double?
-    let maxSupport: Double?
-    let discreteSupport: ClosedRange<Int>?
-    let truncationTwoSided: (Double, Double)
-    let truncationTail: (Double, Double)
+public struct DistributionOracleSpec: Sendable {
+    public let id: DistributionID
+    public let exactMean: Double
+    public let exactStdDev: Double
+    public let exactSkewness: Double
+    public let exactExcessKurtosis: Double
+    public let minSupport: Double?
+    public let maxSupport: Double?
+    public let discreteSupport: ClosedRange<Int>?
+    public let truncationTwoSided: (Double, Double)
+    public let truncationTail: (Double, Double)
 
-    let sampleSIMD2: @Sendable (inout DualXoshiro256StarStar) -> SIMD2<Double>
-    let sampleSIMD4: @Sendable (inout DualXoshiro256StarStar) -> SIMD4<Double>
-    let sampleSIMD8: @Sendable (inout DualXoshiro256StarStar) -> SIMD8<Double>
-    let sampleInvalidSIMD8: @Sendable (inout DualXoshiro256StarStar) -> SIMD8<Double>
-    let sampleDegenerateSIMD8: (@Sendable (inout DualXoshiro256StarStar) -> (actual: SIMD8<Double>, expected: Double))?
+    public let sampleSIMD2: @Sendable (inout DualXoshiro256StarStar) -> SIMD2<Double>
+    public let sampleSIMD4: @Sendable (inout DualXoshiro256StarStar) -> SIMD4<Double>
+    public let sampleSIMD8: @Sendable (inout DualXoshiro256StarStar) -> SIMD8<Double>
+    public let sampleInvalidSIMD8: @Sendable (inout DualXoshiro256StarStar) -> SIMD8<Double>
+    public let sampleDegenerateSIMD8:
+        (@Sendable (inout DualXoshiro256StarStar) -> (actual: SIMD8<Double>, expected: Double))?
 
-    let cdfSIMD2: @Sendable (SIMD2<Double>) -> SIMD2<Double>
-    let cdfSIMD4: @Sendable (SIMD4<Double>) -> SIMD4<Double>
-    let cdfSIMD8: @Sendable (SIMD8<Double>) -> SIMD8<Double>
-    let invCDFSIMD2: @Sendable (SIMD2<Double>) -> SIMD2<Double>
-    let invCDFSIMD4: @Sendable (SIMD4<Double>) -> SIMD4<Double>
-    let invCDFSIMD8: @Sendable (SIMD8<Double>) -> SIMD8<Double>
+    public let cdfSIMD2: @Sendable (SIMD2<Double>) -> SIMD2<Double>
+    public let cdfSIMD4: @Sendable (SIMD4<Double>) -> SIMD4<Double>
+    public let cdfSIMD8: @Sendable (SIMD8<Double>) -> SIMD8<Double>
+    public let invCDFSIMD2: @Sendable (SIMD2<Double>) -> SIMD2<Double>
+    public let invCDFSIMD4: @Sendable (SIMD4<Double>) -> SIMD4<Double>
+    public let invCDFSIMD8: @Sendable (SIMD8<Double>) -> SIMD8<Double>
 
-    let pmf: (@Sendable (Int) -> Double)?
-    let testValues: [Double]
+    public let pmf: (@Sendable (Int) -> Double)?
+    public let testValues: [Double]
 
-    func cdfScalar(_ x: Double) -> Double {
+    public func cdfScalar(_ x: Double) -> Double {
         cdfSIMD2(SIMD2<Double>(repeating: x))[0]
     }
 
-    func invCDFScalar(_ u: Double) -> Double {
+    public func invCDFScalar(_ u: Double) -> Double {
         invCDFSIMD2(SIMD2<Double>(repeating: u))[0]
     }
 }
 
-// MARK: - Exhaustive Test Catalog (Zero `default:` Branches)
+// MARK: - Exhaustive Oracle Catalog (Zero default Branches)
 
-enum DistributionTestCatalog {
-    static func spec(for id: DistributionID) -> DistributionTestSpec {
+public enum DistributionOracleCatalog: Sendable {
+    public static let dirichletAlphas: [Double] = [2.0, 5.0, 3.0]
+
+    public static func spec(for id: DistributionID) -> DistributionOracleSpec {
         switch id {
         case .uniform: uniformSpec
         case .normal: normalSpec
@@ -67,9 +69,7 @@ enum DistributionTestCatalog {
         }
     }
 
-    static let dirichletAlphas: [Double] = [2.0, 5.0, 3.0]
-
-    static func scalarDistribution<B: DistributionBackend>(
+    public static func scalarDistribution<B: DistributionBackend>(
         id: DistributionID,
         using _: B.Type
     ) -> ScalarDistribution<B.Value> {
@@ -129,7 +129,7 @@ enum DistributionTestCatalog {
         }
     }
 
-    static func sampleGeneric<B: DistributionBackend>(
+    public static func sampleGeneric<B: DistributionBackend>(
         id: DistributionID,
         using backend: inout B
     ) -> B.Value {
@@ -140,7 +140,7 @@ enum DistributionTestCatalog {
         return scalarDistribution(id: id, using: B.self).sample(using: &backend)
     }
 
-    static func invCDFGeneric<B: DistributionBackend>(
+    public static func invCDFGeneric<B: DistributionBackend>(
         id: DistributionID,
         u: B.Value,
         using _: B.Type
@@ -148,7 +148,7 @@ enum DistributionTestCatalog {
         scalarDistribution(id: id, using: B.self).invCDF(u: u, using: B.self)
     }
 
-    static func invalidScalarDistribution<B: DistributionBackend>(
+    public static func invalidScalarDistribution<B: DistributionBackend>(
         id: DistributionID,
         using _: B.Type
     ) -> ScalarDistribution<B.Value> {
@@ -208,10 +208,73 @@ enum DistributionTestCatalog {
         }
     }
 
-    static func copulaSpec(for kind: CopulaKind, studentTDF: Double = 5.0) -> CopulaSpec {
+    public static func copulaSpec(for kind: CopulaKind, studentTDF: Double = 5.0) -> CopulaSpec {
         switch kind {
         case .gaussian: .gaussian
         case .studentT: .studentT(df: studentTDF)
         }
+    }
+
+    public static func invCDF8(id: DistributionID, u: SIMD8<Double>) -> SIMD8<Double> {
+        scalarDistribution(id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+            .invCDF(u: u, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+    }
+
+    public static func sample8(_ dist: ScalarDistribution<SIMD8<Double>>, rng: inout DualXoshiro256StarStar) -> SIMD8<
+        Double
+    > {
+        var backend = SIMDDistributionBackend<SIMD8<Double>>(rng: rng)
+        let res = dist.sample(using: &backend)
+        rng = backend.rng
+        return res
+    }
+
+    public static func cdf8(_ dist: ScalarDistribution<SIMD8<Double>>, x: SIMD8<Double>) -> SIMD8<Double> {
+        dist.cdf(x, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+    }
+
+    public static func truncatedInvCDF8(
+        id: DistributionID,
+        u: SIMD8<Double>,
+        min: SIMD8<Double>?,
+        max: SIMD8<Double>?
+    ) -> SIMD8<Double> {
+        scalarDistribution(id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+            .truncatedInvCDF(u: u, min: min, max: max, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+    }
+
+    public static func truncatedCDF2(
+        id: DistributionID,
+        x: SIMD2<Double>,
+        min: SIMD2<Double>?,
+        max: SIMD2<Double>?
+    ) -> SIMD2<Double> {
+        scalarDistribution(id: id, using: SIMDDistributionBackend<SIMD2<Double>>.self)
+            .truncatedCDF(x, min: min, max: max, using: SIMDDistributionBackend<SIMD2<Double>>.self)
+    }
+
+    public static func truncatedSample8(
+        id: DistributionID,
+        min: SIMD8<Double>?,
+        max: SIMD8<Double>?,
+        rng: inout DualXoshiro256StarStar
+    ) -> SIMD8<Double> {
+        var backend = SIMDDistributionBackend<SIMD8<Double>>(rng: rng)
+        let res = scalarDistribution(id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+            .truncatedSample(min: min, max: max, using: &backend)
+        rng = backend.rng
+        return res
+    }
+
+    public static func bivariateUniforms8(
+        rho: Double,
+        kind: CorrelationKind,
+        copula: CopulaSpec,
+        rng: inout DualXoshiro256StarStar
+    ) -> (SIMD8<Double>, SIMD8<Double>) {
+        var backend = SIMDDistributionBackend<SIMD8<Double>>(rng: rng)
+        let res = CopulaRecipes.bivariateUniforms(rho: rho, kind: kind, copula: copula, using: &backend)
+        rng = backend.rng
+        return res
     }
 }

@@ -159,6 +159,12 @@ else
     exit 1
 fi
 
+if command -v RNG_test >/dev/null 2>&1; then
+    echo "✓ PractRand:  $(command -v RNG_test)"
+else
+    echo "○ PractRand:  optional RNG_test not on PATH (DistQuality --stream can pipe into it if installed)"
+fi
+
 if command -v swiftlint >/dev/null 2>&1; then
     echo "✓ SwiftLint:  $(swiftlint version)"
 elif [ "$OS" = "Darwin" ]; then

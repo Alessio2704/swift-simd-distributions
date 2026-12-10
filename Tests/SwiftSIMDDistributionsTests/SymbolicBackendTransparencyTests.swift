@@ -1,4 +1,5 @@
 import SwiftSIMDDistributions
+import SwiftSIMDDistributionsTestSupport
 import Testing
 
 // MARK: - Toy Symbolic AST Backend (Proving Optimizer Transparency)
@@ -513,11 +514,11 @@ struct SymbolicBackendTransparencyTests {
     func verifySymbolicTransparency() {
         for (idx, id) in DistributionID.allCases.enumerated() {
             var symBackend = FoldingBackend()
-            let ast = DistributionTestCatalog.sampleGeneric(id: id, using: &symBackend)
+            let ast = DistributionOracleCatalog.sampleGeneric(id: id, using: &symBackend)
             #expect(symBackend.drawCount >= 1, "\(id) emitted no stochastic primitive in symbolic AST")
 
             var dynBackend = DynamicSymbolicBackend()
-            let dynAst = DistributionTestCatalog.sampleGeneric(id: id, using: &dynBackend)
+            let dynAst = DistributionOracleCatalog.sampleGeneric(id: id, using: &dynBackend)
             #expect(
                 ASTInterpreter.countSelects(ast.expr) <= ASTInterpreter.countSelects(dynAst.expr),
                 "\(id) folding backend should emit <= selects than dynamic backend")
@@ -536,22 +537,22 @@ struct SymbolicBackendTransparencyTests {
 
             var astCache: [Int: SIMD8<Double>] = [:]
             var dynCache: [Int: SIMD8<Double>] = [:]
-            let eagerVal = DistributionTestCatalog.sampleGeneric(id: id, using: &eagerBackend)
+            let eagerVal = DistributionOracleCatalog.sampleGeneric(id: id, using: &eagerBackend)
             let astVal = ASTInterpreter.evalExpr(ast.expr, using: &astBackend, cache: &astCache)
             let dynVal = ASTInterpreter.evalExpr(dynAst.expr, using: &dynEvalBackend, cache: &dynCache)
 
             for lane in 0..<8 {
                 #expect(
-                    StatisticalHelpers.ulpDistance(eagerVal[lane], astVal[lane]) <= 1,
+                    statULPDistance(eagerVal[lane], astVal[lane]) <= 1,
                     "\(id) symbolic vs eager divergence at lane \(lane): \(eagerVal[lane]) vs \(astVal[lane])")
                 #expect(
-                    StatisticalHelpers.ulpDistance(eagerVal[lane], dynVal[lane]) <= 1,
+                    statULPDistance(eagerVal[lane], dynVal[lane]) <= 1,
                     "\(id) dynamic symbolic vs eager divergence at lane \(lane)")
             }
         }
 
         for copulaKind in CopulaKind.allCases {
-            let copula = DistributionTestCatalog.copulaSpec(for: copulaKind, studentTDF: 4.0)
+            let copula = DistributionOracleCatalog.copulaSpec(for: copulaKind, studentTDF: 4.0)
             var symBackend = FoldingBackend()
             let (u0, u1) = CopulaRecipes.bivariateUniforms(
                 rho: 0.6, kind: .spearman, copula: copula, using: &symBackend)
@@ -596,7 +597,7 @@ struct SymbolicBackendTransparencyTests {
 
             for lane in 0..<8 {
                 #expect(
-                    StatisticalHelpers.ulpDistance(eagerOut[lane], astOut[lane]) <= 1,
+                    statULPDistance(eagerOut[lane], astOut[lane]) <= 1,
                     "\(copulaKind) symbolic copula+truncated divergence at lane \(lane)")
             }
         }
@@ -607,16 +608,16 @@ extension SymbolicBackendTransparencyTests {
     @Test("All 16 scalar distributions match eager SIMD8 across CDF, InvCDF, latentNormal, and Truncated recipes")
     func verifyAllScalarRecipesSymbolicParity() {
         for (idx, id) in DistributionID.scalarCorrelatableCases.enumerated() {
-            let spec = DistributionTestCatalog.spec(for: id)
+            let spec = DistributionOracleCatalog.spec(for: id)
             let (a, b) = spec.truncationTwoSided
             let xVal = 0.5 * (a + b)
             let uVal = 0.37
             let zVal = 0.42
 
-            let eagerDist = DistributionTestCatalog.scalarDistribution(
+            let eagerDist = DistributionOracleCatalog.scalarDistribution(
                 id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self)
-            let foldDist = DistributionTestCatalog.scalarDistribution(id: id, using: FoldingBackend.self)
-            let dynDist = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
+            let foldDist = DistributionOracleCatalog.scalarDistribution(id: id, using: FoldingBackend.self)
+            let dynDist = DistributionOracleCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
 
             let eagerCDF = eagerDist.cdf(SIMD8(repeating: xVal), using: SIMDDistributionBackend<SIMD8<Double>>.self)
             let foldCDF = foldDist.cdf(FoldingBackend.constant(xVal), using: FoldingBackend.self)
@@ -671,9 +672,9 @@ extension SymbolicBackendTransparencyTests {
         for (idx, id) in DistributionID.scalarCorrelatableCases.enumerated() {
             let seed = 0x7777_0001 &+ UInt64(idx)
             var dynBackend = DynamicSymbolicBackend()
-            let invalidDist = DistributionTestCatalog.invalidScalarDistribution(
+            let invalidDist = DistributionOracleCatalog.invalidScalarDistribution(
                 id: id, using: DynamicSymbolicBackend.self)
-            let validDist = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
+            let validDist = DistributionOracleCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
 
             let sampleAST = invalidDist.sample(using: &dynBackend)
             let cdfAST = invalidDist.cdf(DynamicSymbolicBackend.constant(0.5), using: DynamicSymbolicBackend.self)
@@ -716,7 +717,7 @@ extension SymbolicBackendTransparencyTests {
         for (mIdx, rawRows) in [matrix3, matrix4].enumerated() {
             let cholesky = CopulaLinearAlgebra.cholesky(rawRows: rawRows, kind: .spearman)
             for (cIdx, copulaKind) in CopulaKind.allCases.enumerated() {
-                let copula = DistributionTestCatalog.copulaSpec(for: copulaKind, studentTDF: 4.0)
+                let copula = DistributionOracleCatalog.copulaSpec(for: copulaKind, studentTDF: 4.0)
                 let seed = 0x5555_0001 &+ UInt64(mIdx * 8 + cIdx)
 
                 var foldBackend = FoldingBackend()
@@ -737,7 +738,7 @@ extension SymbolicBackendTransparencyTests {
                     let astOut = ASTInterpreter.evalExpr(symUniforms[dim].expr, using: &astBackend, cache: &cache)
                     for lane in 0..<8 {
                         #expect(
-                            StatisticalHelpers.ulpDistance(eagerUniforms[dim][lane], astOut[lane]) <= 1,
+                            statULPDistance(eagerUniforms[dim][lane], astOut[lane]) <= 1,
                             "Multivariate \(rawRows.count)D \(copulaKind) dim \(dim) lane \(lane) mismatch")
                     }
                 }
@@ -753,11 +754,11 @@ extension SymbolicBackendTransparencyTests {
     ) {
         let seed = 0x8888_0001 &+ UInt64(seedOffset)
         var foldBackend = FoldingBackend()
-        let foldAST = DistributionTestCatalog.scalarDistribution(id: id, using: FoldingBackend.self).truncatedSample(
+        let foldAST = DistributionOracleCatalog.scalarDistribution(id: id, using: FoldingBackend.self).truncatedSample(
             min: FoldingBackend.constant(min), max: FoldingBackend.constant(max), using: &foldBackend)
 
         var dynBackend = DynamicSymbolicBackend()
-        let dynAST = DistributionTestCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
+        let dynAST = DistributionOracleCatalog.scalarDistribution(id: id, using: DynamicSymbolicBackend.self)
             .truncatedSample(
                 min: DynamicSymbolicBackend.constant(min), max: DynamicSymbolicBackend.constant(max),
                 using: &dynBackend)
@@ -770,7 +771,7 @@ extension SymbolicBackendTransparencyTests {
         for (_, d) in foldBackend.emittedDraws { _ = ASTInterpreter.evalExpr(d, using: &foldEval, cache: &foldCache) }
         for (_, d) in dynBackend.emittedDraws { _ = ASTInterpreter.evalExpr(d, using: &dynEval, cache: &dynCache) }
 
-        let eagerOut = DistributionTestCatalog.scalarDistribution(
+        let eagerOut = DistributionOracleCatalog.scalarDistribution(
             id: id, using: SIMDDistributionBackend<SIMD8<Double>>.self
         )
         .truncatedSample(min: SIMD8(repeating: min), max: SIMD8(repeating: max), using: &eagerBackend)
@@ -778,8 +779,8 @@ extension SymbolicBackendTransparencyTests {
         let dynOut = ASTInterpreter.evalExpr(dynAST.expr, using: &dynEval, cache: &dynCache)
 
         for lane in 0..<8 {
-            #expect(StatisticalHelpers.ulpDistance(eagerOut[lane], foldOut[lane]) <= 1, "\(id) truncatedSample fold")
-            #expect(StatisticalHelpers.ulpDistance(eagerOut[lane], dynOut[lane]) <= 1, "\(id) truncatedSample dyn")
+            #expect(statULPDistance(eagerOut[lane], foldOut[lane]) <= 1, "\(id) truncatedSample fold")
+            #expect(statULPDistance(eagerOut[lane], dynOut[lane]) <= 1, "\(id) truncatedSample dyn")
         }
     }
 
@@ -797,10 +798,10 @@ extension SymbolicBackendTransparencyTests {
         let dynOut = ASTInterpreter.evalExpr(dynExpr, using: &b2, cache: &c2)
         for lane in 0..<8 {
             #expect(
-                StatisticalHelpers.ulpDistance(eager[lane], foldOut[lane]) <= 1,
+                statULPDistance(eager[lane], foldOut[lane]) <= 1,
                 "\(label) fold divergence at lane \(lane): \(eager[lane]) vs \(foldOut[lane])")
             #expect(
-                StatisticalHelpers.ulpDistance(eager[lane], dynOut[lane]) <= 1,
+                statULPDistance(eager[lane], dynOut[lane]) <= 1,
                 "\(label) dyn divergence at lane \(lane): \(eager[lane]) vs \(dynOut[lane])")
         }
     }

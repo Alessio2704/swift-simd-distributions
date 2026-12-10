@@ -1,17 +1,17 @@
+import SwiftSIMDDistributions
 import SwiftSIMDMath
-import Testing
 
-// MARK: - Statistical & Rank Correlation Helpers
+// MARK: - Statistical Quality Metrics & Rosenblatt PIT Transforms
 
-enum StatisticalHelpers {
-    struct FourMoments: Sendable {
-        let mean: Double
-        let stdDev: Double
-        let skewness: Double
-        let excessKurtosis: Double
+public enum StatQualityMetrics: Sendable {
+    public struct FourMoments: Sendable {
+        public let mean: Double
+        public let stdDev: Double
+        public let skewness: Double
+        public let excessKurtosis: Double
     }
 
-    static func sampleMoments(_ values: [Double]) -> FourMoments {
+    public static func sampleMoments(_ values: [Double]) -> FourMoments {
         let n = Double(values.count)
         let mean = values.reduce(0.0, +) / n
         var m2 = 0.0
@@ -32,7 +32,7 @@ enum StatisticalHelpers {
     }
 
     /// One-sample Kolmogorov-Smirnov statistic `D_n = sup |F_n(x) - F(x)|`.
-    static func kolmogorovSmirnovD(_ samples: [Double], cdf: (Double) -> Double) -> Double {
+    public static func kolmogorovSmirnovD(_ samples: [Double], cdf: (Double) -> Double) -> Double {
         let sorted = samples.sorted()
         let n = Double(sorted.count)
         var maxD = 0.0
@@ -46,7 +46,7 @@ enum StatisticalHelpers {
     }
 
     /// Two-sample Kolmogorov-Smirnov statistic `D_{n,m} = sup |F_n(x) - G_m(x)|`.
-    static func twoSampleKS(_ a: [Double], _ b: [Double]) -> Double {
+    public static func twoSampleKS(_ a: [Double], _ b: [Double]) -> Double {
         let sa = a.sorted()
         let sb = b.sorted()
         let na = Double(sa.count)
@@ -68,8 +68,26 @@ enum StatisticalHelpers {
         return maxD
     }
 
-    /// Pearson correlation coefficient between two equal-length arrays.
-    static func pearsonCorrelation(_ xs: [Double], _ ys: [Double]) -> Double {
+    /// Anderson-Darling `A^2` statistic with tail clamping `u in [1e-15, 1 - 1e-15]`.
+    public static func andersonDarlingA2(_ samples: [Double], cdf: (Double) -> Double) -> Double {
+        let n = samples.count
+        guard n > 0 else { return .nan }
+        let sorted = samples.sorted()
+        var us = [Double](repeating: 0.0, count: n)
+        for i in 0..<n {
+            let raw = cdf(sorted[i])
+            if !raw.isFinite { return .infinity }
+            us[i] = Swift.min(Swift.max(raw, 1.0e-15), 1.0 - 1.0e-15)
+        }
+        var sum = 0.0
+        for i in 0..<n {
+            let w = Double(2 * i + 1)
+            sum += w * (log(us[i]) + log(1.0 - us[n - 1 - i]))
+        }
+        return -Double(n) - sum / Double(n)
+    }
+
+    public static func pearsonCorrelation(_ xs: [Double], _ ys: [Double]) -> Double {
         let n = Double(xs.count)
         let mx = xs.reduce(0.0, +) / n
         let my = ys.reduce(0.0, +) / n
@@ -87,12 +105,11 @@ enum StatisticalHelpers {
         return denom > 0.0 ? num / denom : 0.0
     }
 
-    /// Tie-adjusted Spearman rank correlation `rho_s`.
-    static func spearmanCorrelation(_ xs: [Double], _ ys: [Double]) -> Double {
+    public static func spearmanCorrelation(_ xs: [Double], _ ys: [Double]) -> Double {
         pearsonCorrelation(averageRanks(xs), averageRanks(ys))
     }
 
-    static func averageRanks(_ values: [Double]) -> [Double] {
+    public static func averageRanks(_ values: [Double]) -> [Double] {
         let n = values.count
         let order = (0..<n).sorted { values[$0] < values[$1] }
         var ranks = [Double](repeating: 0.0, count: n)
@@ -108,7 +125,7 @@ enum StatisticalHelpers {
     }
 
     /// Computes discrete Chi-squared statistic with automatic tail pooling where expected count < 5.
-    static func discreteChiSquared(
+    public static func discreteChiSquared(
         samples: [Double],
         support: ClosedRange<Int>,
         pmf: (Int) -> Double
@@ -149,44 +166,63 @@ enum StatisticalHelpers {
         return (chi2, Swift.max(1, obsBuckets.count - 1))
     }
 
-    /// Approximate normal-based upper critical value for Chi-squared at `p = 1 - alpha` (alpha = 1e-4 -> z = 3.72).
-    static func chiSquaredCritical(dof: Int, zScore: Double = 4.2) -> Double {
+    public static func chiSquaredCritical(dof: Int, zScore: Double = 4.2) -> Double {
         let k = Double(dof)
         let term = 1.0 - 2.0 / (9.0 * k) + zScore * (2.0 / (9.0 * k)).squareRoot()
         return k * term * term * term
     }
+}
 
-    static func ulpDistance(_ a: Double, _ b: Double) -> UInt64 {
-        if a.isNaN, b.isNaN { return 0 }
-        if a == b { return 0 }
-        let ia = Int64(bitPattern: a.bitPattern)
-        let ib = Int64(bitPattern: b.bitPattern)
-        let oa = ia < 0 ? Int64.min &- ia : ia
-        let ob = ib < 0 ? Int64.min &- ib : ib
-        return oa >= ob ? UInt64(bitPattern: oa &- ob) : UInt64(bitPattern: ob &- oa)
-    }
-
-    static func exp(_ x: Double) -> Double { SIMDMath.exp(SIMD2(repeating: x))[0] }
-    static func log(_ x: Double) -> Double { SIMDMath.log(SIMD2(repeating: x))[0] }
-    static func pow(_ x: Double, _ y: Double) -> Double { SIMDMath.pow(SIMD2(repeating: x), SIMD2(repeating: y))[0] }
-    static func logGamma(_ x: Double) -> Double { SIMDMath.lgamma(SIMD2(repeating: x))[0] }
-
-    static func expectCloseOrNaN(
-        _ actual: Double,
-        _ expected: Double,
-        tolerance: Double = 1.0e-12,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) {
-        if expected.isNaN {
-            #expect(actual.isNaN, "Expected NaN, got \(actual)", sourceLocation: sourceLocation)
-        } else if expected.isInfinite {
-            #expect(actual == expected, "Expected \(expected), got \(actual)", sourceLocation: sourceLocation)
-        } else {
-            #expect(
-                Swift.abs(actual - expected) <= tolerance,
-                "Expected \(expected) +- \(tolerance), got \(actual)",
-                sourceLocation: sourceLocation
-            )
+extension StatQualityMetrics {
+    /// Rosenblatt PIT for Gaussian copula uniforms `U` given lower-triangular `choleskyRows`: returns independent `U(0, 1)` columns.
+    public static func rosenblattPITGaussian(
+        uniformColumns: [[Double]],
+        choleskyRows: [[Double]]
+    ) -> [[Double]] {
+        let d = choleskyRows.count
+        let n = uniformColumns[0].count
+        var out = [[Double]](repeating: [Double](repeating: 0.0, count: n), count: d)
+        var z = [Double](repeating: 0.0, count: d)
+        for row in 0..<n {
+            for j in 0..<d {
+                var rhs = SIMDDistributions.standardNormalInvCDF(uniformColumns[j][row])
+                for k in 0..<j { rhs -= choleskyRows[j][k] * z[k] }
+                let zj = rhs / choleskyRows[j][j]
+                z[j] = zj
+                out[j][row] = SIMDDistributions.normalCDF(zj)
+            }
         }
+        return out
     }
+
+    /// Rosenblatt PIT for Student-t(`df`) copula uniforms `U` given lower-triangular `choleskyRows`.
+    public static func rosenblattPITStudentT(
+        uniformColumns: [[Double]],
+        choleskyRows: [[Double]],
+        df: Double
+    ) -> [[Double]] {
+        let d = choleskyRows.count
+        let n = uniformColumns[0].count
+        var out = [[Double]](repeating: [Double](repeating: 0.0, count: n), count: d)
+        var y = [Double](repeating: 0.0, count: d)
+        for row in 0..<n {
+            var sumSq = 0.0
+            for j in 0..<d {
+                var rhs = SIMDDistributions.studentTInvCDF(u: uniformColumns[j][row], df: df)
+                for k in 0..<j { rhs -= choleskyRows[j][k] * y[k] }
+                let yj = rhs / choleskyRows[j][j]
+                y[j] = yj
+                let nuJ = df + Double(j)
+                let scaled = yj * (nuJ / (df + sumSq)).squareRoot()
+                out[j][row] = SIMDDistributions.studentTCDF(scaled, df: nuJ)
+                sumSq += yj * yj
+            }
+        }
+        return out
+    }
+
+    public static func exp(_ x: Double) -> Double { SIMDMath.exp(x) }
+    public static func log(_ x: Double) -> Double { SIMDMath.log(x) }
+    public static func pow(_ x: Double, _ y: Double) -> Double { SIMDMath.pow(x, y) }
+    public static func logGamma(_ x: Double) -> Double { SIMDMath.lgamma(x) }
 }
