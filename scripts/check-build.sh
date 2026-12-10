@@ -31,6 +31,9 @@ cd "$REPO_ROOT"
 FORMAT_PATHS=(
     "Sources"
     "Tests"
+    "Tools/StatAudit/Sources/StatAuditCore"
+    "Tools/StatAudit/Sources/StatAudit"
+    "Tools/StatAudit/Tests"
 )
 
 echo "Running build & static verification checks..."
@@ -66,6 +69,20 @@ if command -v periphery >/dev/null 2>&1; then
     periphery scan --index-store-path "$INDEX_STORE" --skip-build
 elif [ "$OS" = "Darwin" ]; then
     echo "error: periphery is required on macOS" >&2
+    exit 1
+fi
+
+STAT_AUDIT_SCRATCH_ARGS=()
+if [ -n "$SCRATCH_BASE" ]; then
+    STAT_AUDIT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/stat-audit")
+fi
+
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
+    echo "Compile-checking Tools/StatAudit..."
+    swift build ${STAT_AUDIT_SCRATCH_ARGS[@]+"${STAT_AUDIT_SCRATCH_ARGS[@]}"} \
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/StatAudit"
+else
+    echo "error: GMP/MPFR via pkg-config is required (run ./scripts/setup.sh)" >&2
     exit 1
 fi
 
