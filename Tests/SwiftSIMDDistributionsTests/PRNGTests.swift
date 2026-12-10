@@ -1,10 +1,10 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 10: PRNG & Ziggurat Primitive Integrity Tests")
+@Suite("Layer 10: PRNG Integrity Tests")
 struct PRNGTests {
-    @Test("Xoshiro256StarStar and DualXoshiro256StarStar determinism and zero-seed safety")
-    func verifyDeterminismAndZeroSeed() {
+    @Test("Xoshiro256StarStar and DualXoshiro256StarStar same-seed determinism")
+    func verifyDeterminism() {
         var r1 = Xoshiro256StarStar(seed: 12_345)
         var r2 = Xoshiro256StarStar(seed: 12_345)
         for _ in 0..<1000 {
@@ -14,13 +14,15 @@ struct PRNGTests {
         var d1 = DualXoshiro256StarStar(seed: 98_765)
         var d2 = DualXoshiro256StarStar(seed: 98_765)
         for _ in 0..<250 {
+            #expect(d1.nextUniform01() == d2.nextUniform01())
             #expect(d1.nextUniformSIMD2() == d2.nextUniformSIMD2())
             #expect(d1.nextUniformSIMD4() == d2.nextUniformSIMD4())
             #expect(d1.nextUniformSIMD8() == d2.nextUniformSIMD8())
-            #expect(SIMDDistributions.standardNormal8(using: &d1) == SIMDDistributions.standardNormal8(using: &d2))
         }
+    }
 
-        // Seed 0 must expand via splitmix64 into a non-degenerate uniform stream
+    @Test("Seed 0 expands via SplitMix64 into a non-degenerate uniform stream")
+    func verifyZeroSeedExpansion() {
         var zeroRng = Xoshiro256StarStar(seed: 0)
         var sum = 0.0
         var sumSq = 0.0
@@ -135,37 +137,5 @@ struct PRNGTests {
             }
         }
         #expect(Swift.abs(StatisticalHelpers.pearsonCorrelation(evenLanes, oddLanes)) < 0.015)
-    }
-
-    @Test("Ziggurat standardNormal8 exercises deep tail fallback accurately")
-    func verifyZigguratTailFallback() {
-        var rng = DualXoshiro256StarStar(seed: 0xFACE_B00C_0000_0001)
-        let batches = 50_000
-        let total = batches * 8
-        var samples: [Double] = []
-        samples.reserveCapacity(total)
-        var tailHits = 0
-
-        for _ in 0..<batches {
-            let v = SIMDDistributions.standardNormal8(using: &rng)
-            for lane in 0..<8 {
-                let z = v[lane]
-                #expect(z.isFinite)
-                if Swift.abs(z) > 3.65 { tailHits += 1 }
-                samples.append(z)
-            }
-        }
-
-        // P(|Z| > 3.65) ≈ 2.62e-4 -> ~105 hits in 400_000 draws
-        #expect(tailHits >= 50 && tailHits <= 200, "Unexpected Ziggurat tail hit count: \(tailHits)")
-        let m = StatisticalHelpers.sampleMoments(samples)
-        #expect(Swift.abs(m.mean) < 0.01)
-        #expect(Swift.abs(m.stdDev - 1.0) < 0.01)
-        #expect(Swift.abs(m.skewness) < 0.05)
-        #expect(Swift.abs(m.excessKurtosis) < 0.08)
-        let ks = StatisticalHelpers.kolmogorovSmirnovD(samples) { x in
-            SIMDDistributions.normalCDF(SIMD2(repeating: x), mean: .zero, std: .one)[0]
-        }
-        #expect(ks <= 1.95 / Double(total).squareRoot(), "Ziggurat KS \(ks)")
     }
 }

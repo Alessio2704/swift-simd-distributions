@@ -28,6 +28,38 @@ struct CornerRegimeOracleTests {
             }
         }
     }
+
+    @Test("Ziggurat standardNormal8 exercises deep tail fallback accurately")
+    func verifyZigguratTailFallback() {
+        var rng = DualXoshiro256StarStar(seed: 0xFACE_B00C_0000_0001)
+        let batches = 50_000
+        let total = batches * 8
+        var samples: [Double] = []
+        samples.reserveCapacity(total)
+        var tailHits = 0
+
+        for _ in 0..<batches {
+            let v = SIMDDistributions.standardNormal8(using: &rng)
+            for lane in 0..<8 {
+                let z = v[lane]
+                #expect(z.isFinite)
+                if Swift.abs(z) > 3.65 { tailHits += 1 }
+                samples.append(z)
+            }
+        }
+
+        // P(|Z| > 3.65) ≈ 2.62e-4 -> ~105 hits in 400_000 draws
+        #expect(tailHits >= 50 && tailHits <= 200, "Unexpected Ziggurat tail hit count: \(tailHits)")
+        let m = StatisticalHelpers.sampleMoments(samples)
+        #expect(Swift.abs(m.mean) < 0.01)
+        #expect(Swift.abs(m.stdDev - 1.0) < 0.01)
+        #expect(Swift.abs(m.skewness) < 0.05)
+        #expect(Swift.abs(m.excessKurtosis) < 0.08)
+        let ks = StatisticalHelpers.kolmogorovSmirnovD(samples) { x in
+            SIMDDistributions.normalCDF(x)
+        }
+        #expect(ks <= 1.95 / Double(total).squareRoot(), "Ziggurat KS \(ks)")
+    }
 }
 
 // MARK: - Continuous Corner Regimes
