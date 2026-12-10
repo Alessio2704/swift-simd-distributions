@@ -123,7 +123,7 @@ extension DistributionRecipes {
         _ x: B.Value,
         using _: B.Type
     ) -> B.Value {
-        B.mul(B.constant(0.5), B.erfc(B.mul(B.neg(x), B.constant(0.5.squareRoot()))))
+        B.normalCDF(x)
     }
 
     @inline(__always) @inlinable
@@ -509,10 +509,22 @@ extension DistributionRecipes {
         let safeU = clampOpenUnit(u, using: B.self)
         let validDF = isFinitePositive(df, using: B.self)
         let safeDF = dfConst != nil ? df : B.select(validDF, then: df, else: B.constant(1.0))
-        let twoTail = B.mul(B.constant(2.0), B.min(safeU, B.sub(B.constant(1.0), safeU)))
         let halfDF = B.mul(safeDF, B.constant(0.5))
-        let w = B.betaInvCDF(u: twoTail, alpha: halfDF, beta: B.constant(0.5))
-        let mag = B.sqrt(B.mul(safeDF, B.sub(B.div(B.constant(1.0), w), B.constant(1.0))))
+        let d = B.sub(safeU, B.constant(0.5))
+        let absD = B.max(d, B.neg(d))
+        let q = B.mul(B.constant(2.0), absD)
+        let twoTail = B.mul(B.constant(2.0), B.min(safeU, B.sub(B.constant(1.0), safeU)))
+        let useZ = B.greaterThan(twoTail, B.exp(B.mul(B.constant(-0.6931471805599453), halfDF)))
+        let uArg = B.select(useZ, then: q, else: twoTail)
+        let aArg = B.select(useZ, then: B.constant(0.5), else: halfDF)
+        let bArg = B.select(useZ, then: halfDF, else: B.constant(0.5))
+        let r = B.betaInvCDF(u: uArg, alpha: aArg, beta: bArg)
+        let ratio = B.select(
+            useZ,
+            then: B.div(r, B.sub(B.constant(1.0), r)),
+            else: B.div(B.sub(B.constant(1.0), r), r)
+        )
+        let mag = B.sqrt(B.max(B.mul(safeDF, ratio), B.constant(0.0)))
         let t = B.select(B.greaterThanOrEqual(safeU, B.constant(0.5)), then: mag, else: B.neg(mag))
         let raw = B.add(loc, B.mul(scale, t))
         if dfConst != nil, locConst != nil, scaleConst != nil { return raw }
@@ -651,7 +663,7 @@ extension DistributionRecipes {
         let rateConst = B.constantValue(of: rate)
         if let rVal = rateConst { precondition(rVal.isFinite && rVal > 0.0, "Exponential requires finite rate > 0") }
         let u = clampOpenUnit(drawUniform(), using: B.self)
-        let sampled = B.div(B.neg(B.log(B.sub(B.constant(1.0), u))), rate)
+        let sampled = B.div(B.neg(B.log1p(B.neg(u))), rate)
         if rateConst != nil { return sampled }
         return B.select(isFinitePositive(rate, using: B.self), then: sampled, else: B.constant(.nan))
     }
@@ -665,7 +677,7 @@ extension DistributionRecipes {
         let valid = B.and(isFinitePositive(rate, using: B.self), B.equal(x, x))
         let posX = B.greaterThan(x, B.constant(0.0))
         let safeX = B.select(posX, then: x, else: B.constant(0.0))
-        let cdfVal = B.sub(B.constant(1.0), B.exp(B.neg(B.mul(rate, safeX))))
+        let cdfVal = B.neg(B.expm1(B.neg(B.mul(rate, safeX))))
         return B.select(valid, then: B.select(posX, then: cdfVal, else: B.constant(0.0)), else: B.constant(.nan))
     }
 

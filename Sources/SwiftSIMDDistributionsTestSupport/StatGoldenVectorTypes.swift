@@ -4,20 +4,20 @@
 public struct UnaryStatGoldenVector: Sendable {
     public let inputBits: UInt64
     public let expectedBits: UInt64
-    public let maxRelErr: Double
+    public let maxULP: UInt64
     public let nearZeroAbsTol: Double
     public let label: String
 
     public init(
         inputBits: UInt64,
         expectedBits: UInt64,
-        maxRelErr: Double,
+        maxULP: UInt64,
         nearZeroAbsTol: Double,
         label: String
     ) {
         self.inputBits = inputBits
         self.expectedBits = expectedBits
-        self.maxRelErr = maxRelErr
+        self.maxULP = maxULP
         self.nearZeroAbsTol = nearZeroAbsTol
         self.label = label
     }
@@ -31,7 +31,7 @@ public struct BinaryStatGoldenVector: Sendable {
     public let firstInputBits: UInt64
     public let secondInputBits: UInt64
     public let expectedBits: UInt64
-    public let maxRelErr: Double
+    public let maxULP: UInt64
     public let nearZeroAbsTol: Double
     public let label: String
 
@@ -39,14 +39,14 @@ public struct BinaryStatGoldenVector: Sendable {
         firstInputBits: UInt64,
         secondInputBits: UInt64,
         expectedBits: UInt64,
-        maxRelErr: Double,
+        maxULP: UInt64,
         nearZeroAbsTol: Double,
         label: String
     ) {
         self.firstInputBits = firstInputBits
         self.secondInputBits = secondInputBits
         self.expectedBits = expectedBits
-        self.maxRelErr = maxRelErr
+        self.maxULP = maxULP
         self.nearZeroAbsTol = nearZeroAbsTol
         self.label = label
     }
@@ -62,7 +62,7 @@ public struct TernaryStatGoldenVector: Sendable {
     public let secondInputBits: UInt64
     public let thirdInputBits: UInt64
     public let expectedBits: UInt64
-    public let maxRelErr: Double
+    public let maxULP: UInt64
     public let nearZeroAbsTol: Double
     public let label: String
 
@@ -71,7 +71,7 @@ public struct TernaryStatGoldenVector: Sendable {
         secondInputBits: UInt64,
         thirdInputBits: UInt64,
         expectedBits: UInt64,
-        maxRelErr: Double,
+        maxULP: UInt64,
         nearZeroAbsTol: Double,
         label: String
     ) {
@@ -79,7 +79,7 @@ public struct TernaryStatGoldenVector: Sendable {
         self.secondInputBits = secondInputBits
         self.thirdInputBits = thirdInputBits
         self.expectedBits = expectedBits
-        self.maxRelErr = maxRelErr
+        self.maxULP = maxULP
         self.nearZeroAbsTol = nearZeroAbsTol
         self.label = label
     }
@@ -116,7 +116,7 @@ public struct StatMatchResult: Sendable {
 public func statMatchesReference(
     actual: Double,
     expectedBits: UInt64,
-    maxRelErr: Double,
+    maxULP: UInt64,
     nearZeroAbsTol: Double = 0.0,
     isDiscreteExact: Bool = false
 ) -> StatMatchResult {
@@ -148,7 +148,7 @@ public func statMatchesReference(
     let absErr = Swift.abs(actual - expected)
     let relErr = expected == 0.0 ? absErr : absErr / Swift.abs(expected)
     let withinAbs = nearZeroAbsTol > 0.0 && absErr <= nearZeroAbsTol
-    let passed = withinAbs || relErr <= maxRelErr
+    let passed = withinAbs || ulp <= maxULP
     return StatMatchResult(
         passed: passed,
         isSpecialMismatch: false,

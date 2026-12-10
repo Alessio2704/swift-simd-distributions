@@ -8,8 +8,8 @@ struct StatAuditExecutorTests {
     @Test("Unary fault injection catches rel-error drift, NaN mismatches, and single-width divergence")
     func verifyUnaryFaultInjection() {
         let profile = StatUnaryAuditProfile(
-            maxRelErr: 1.0e-12,
-            nearZeroAbsTol: 1.0e-15,
+            maxULP: 4,
+            nearZeroAbsTol: 1.0e-300,
             referenceEvaluator: { $0 },
             sampleGenerator: { _ in [] },
             goldenAnchors: []
@@ -63,7 +63,7 @@ struct StatAuditExecutorTests {
     @Test("Binary discrete fault injection catches off-by-one quantile mismatch")
     func verifyDiscreteFaultInjection() {
         let profile = StatBinaryAuditProfile(
-            maxRelErr: 0.0,
+            maxULP: 0,
             nearZeroAbsTol: 0.0,
             isDiscreteExact: true,
             referenceEvaluator: { _, _ in 7.0 },
@@ -92,5 +92,39 @@ struct StatAuditExecutorTests {
             eval8: { _, _ in SIMD8(repeating: 8.0) }
         )
         #expect(!fail.passed && fail.errorViolationCount == 1)
+    }
+
+    @Test("Derived distribution fault injection catches ULP drift, NaN mismatch, and cross-width divergence")
+    func verifyDerivedDistributionFaultInjection() {
+        let key = DistributionAuditKey(distribution: .exponential, kind: .cdf)
+        let inputs = [DistributionSamplePoint([1.0, 2.0], description: "x=1,rate=2")]
+
+        let driftProfile = DistributionAuditProfile(
+            key: key,
+            maxULP: 4,
+            nearZeroAbsTol: 1.0e-300,
+            referenceEvaluator: { $0.args[0] },
+            sampleGenerator: { _ in inputs },
+            eval1: { $0.args[0] + 0.01 },
+            eval2: { pts in SIMD2(pts[0].args[0] + 0.01, pts[1].args[0] + 0.01) },
+            eval4: { pts in SIMD4((0..<4).map { pts[$0].args[0] + 0.01 }) },
+            eval8: { pts in SIMD8((0..<8).map { pts[$0].args[0] + 0.01 }) }
+        )
+        let driftCard = DistributionAuditExecutor.auditWithProfile(driftProfile, inputs: inputs)
+        #expect(!driftCard.passed && driftCard.errorViolationCount == 1)
+
+        let widthMismatchProfile = DistributionAuditProfile(
+            key: key,
+            maxULP: 4,
+            nearZeroAbsTol: 1.0e-300,
+            referenceEvaluator: { $0.args[0] },
+            sampleGenerator: { _ in inputs },
+            eval1: { $0.args[0] + 0.5 },
+            eval2: { pts in SIMD2(pts[0].args[0], pts[1].args[0]) },
+            eval4: { pts in SIMD4((0..<4).map { pts[$0].args[0] }) },
+            eval8: { pts in SIMD8((0..<8).map { pts[$0].args[0] }) }
+        )
+        let widthCard = DistributionAuditExecutor.auditWithProfile(widthMismatchProfile, inputs: inputs)
+        #expect(!widthCard.passed && widthCard.crossWidthMismatchCount == 1)
     }
 }

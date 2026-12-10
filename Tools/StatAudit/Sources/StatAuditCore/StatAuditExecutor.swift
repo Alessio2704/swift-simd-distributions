@@ -4,16 +4,98 @@ import SwiftSIMDDistributionsTestSupport
 // MARK: - Parallel StatAudit Executor (Double / SIMD2 / SIMD4 / SIMD8)
 
 public enum StatAuditExecutor {
+    private static let parallelChunkSize = 4096
+
     public static func auditAll(samplesPerOp: Int) async -> [StatAuditScorecard] {
-        await withTaskGroup(of: (Int, StatAuditScorecard).self) { group in
-            for (idx, fn) in SpecialFunctionID.allCases.enumerated() {
-                group.addTask { (idx, auditFunction(fn, samplesPerOp: samplesPerOp)) }
+        var cards: [StatAuditScorecard] = []
+        cards.reserveCapacity(SpecialFunctionID.allCases.count)
+        for fn in SpecialFunctionID.allCases {
+            if samplesPerOp > parallelChunkSize {
+                cards.append(await auditFunctionAsync(fn, samplesPerOp: samplesPerOp))
+            } else {
+                cards.append(auditFunction(fn, samplesPerOp: samplesPerOp))
             }
-            var indexed: [(Int, StatAuditScorecard)] = []
-            indexed.reserveCapacity(SpecialFunctionID.allCases.count)
-            for await pair in group { indexed.append(pair) }
-            return indexed.sorted { $0.0 < $1.0 }.map(\.1)
         }
+        return cards
+    }
+
+    public static func auditFunctionAsync(_ fn: SpecialFunctionID, samplesPerOp: Int) async -> StatAuditScorecard {
+        switch fn.arity {
+        case .unary:
+            let profile = StatAuditProfiles.unaryProfile(for: fn)
+            let inputs = profile.sampleGenerator(samplesPerOp)
+            let slices = splitChunks(inputs, chunkSize: parallelChunkSize)
+            return await withTaskGroup(of: StatAuditScorecard.self) { group in
+                for slice in slices {
+                    group.addTask {
+                        auditUnaryWithEvaluators(
+                            function: fn, inputs: slice, profile: profile,
+                            eval1: { fn.evaluateUnary($0) }, eval2: { fn.evaluateUnary($0) },
+                            eval4: { fn.evaluateUnary($0) }, eval8: { fn.evaluateUnary($0) }
+                        )
+                    }
+                }
+                var partials: [StatAuditScorecard] = []
+                for await card in group { partials.append(card) }
+                return mergeScorecards(partials)
+            }
+
+        case .binary:
+            let profile = StatAuditProfiles.binaryProfile(for: fn)
+            let inputs = profile.sampleGenerator(samplesPerOp)
+            let slices = splitChunks(inputs, chunkSize: parallelChunkSize)
+            return await withTaskGroup(of: StatAuditScorecard.self) { group in
+                for slice in slices {
+                    group.addTask {
+                        auditBinaryWithEvaluators(
+                            function: fn, inputs: slice, profile: profile,
+                            eval1: { fn.evaluateBinary($0, $1) }, eval2: { fn.evaluateBinary($0, $1) },
+                            eval4: { fn.evaluateBinary($0, $1) }, eval8: { fn.evaluateBinary($0, $1) }
+                        )
+                    }
+                }
+                var partials: [StatAuditScorecard] = []
+                for await card in group { partials.append(card) }
+                return mergeScorecards(partials)
+            }
+
+        case .ternary:
+            let profile = StatAuditProfiles.ternaryProfile(for: fn)
+            let inputs = profile.sampleGenerator(samplesPerOp)
+            let slices = splitChunks(inputs, chunkSize: parallelChunkSize)
+            return await withTaskGroup(of: StatAuditScorecard.self) { group in
+                for slice in slices {
+                    group.addTask {
+                        auditTernaryWithEvaluators(
+                            function: fn, inputs: slice, profile: profile,
+                            eval1: { fn.evaluateTernary($0, $1, $2) },
+                            eval2: { fn.evaluateTernary($0, $1, $2) },
+                            eval4: { fn.evaluateTernary($0, $1, $2) },
+                            eval8: { fn.evaluateTernary($0, $1, $2) }
+                        )
+                    }
+                }
+                var partials: [StatAuditScorecard] = []
+                for await card in group { partials.append(card) }
+                return mergeScorecards(partials)
+            }
+        }
+    }
+
+    private static func splitChunks<T>(_ items: [T], chunkSize: Int) -> [[T]] {
+        stride(from: 0, to: items.count, by: chunkSize).map { start in
+            Array(items[start..<Swift.min(start + chunkSize, items.count)])
+        }
+    }
+
+    private static func mergeScorecards(_ partials: [StatAuditScorecard]) -> StatAuditScorecard {
+        var acc = AuditAccumulator(
+            function: partials[0].function,
+            contractMaxULP: partials[0].contractMaxULP,
+            nearZeroAbsTol: partials[0].nearZeroAbsTol
+        )
+        for card in partials { acc.merge(card) }
+        return acc.finalize(anchors: partials[0].anchorVectors)
     }
 
     public static func auditFunction(_ fn: SpecialFunctionID, samplesPerOp: Int) -> StatAuditScorecard {
@@ -70,7 +152,7 @@ public enum StatAuditExecutor {
     ) -> StatAuditScorecard {
         var acc = AuditAccumulator(
             function: function,
-            contractMaxRelErr: profile.maxRelErr,
+            contractMaxULP: profile.maxULP,
             nearZeroAbsTol: profile.nearZeroAbsTol
         )
         var idx = 0
@@ -123,7 +205,7 @@ extension StatAuditExecutor {
     ) -> StatAuditScorecard {
         var acc = AuditAccumulator(
             function: function,
-            contractMaxRelErr: profile.maxRelErr,
+            contractMaxULP: profile.maxULP,
             nearZeroAbsTol: profile.nearZeroAbsTol
         )
         var idx = 0
@@ -184,7 +266,7 @@ extension StatAuditExecutor {
     ) -> StatAuditScorecard {
         var acc = AuditAccumulator(
             function: function,
-            contractMaxRelErr: profile.maxRelErr,
+            contractMaxULP: profile.maxULP,
             nearZeroAbsTol: profile.nearZeroAbsTol
         )
         var idx = 0
@@ -264,7 +346,7 @@ private struct WidthActuals {
 
 private struct AuditAccumulator {
     let function: SpecialFunctionID
-    let contractMaxRelErr: Double
+    let contractMaxULP: UInt64
     let nearZeroAbsTol: Double
     var totalEvaluations = 0
     var observedMaxRelErr = 0.0
@@ -294,7 +376,7 @@ private struct AuditAccumulator {
         let match = statMatchesReference(
             actual: actuals.v8,
             expectedBits: expectedBits,
-            maxRelErr: contractMaxRelErr,
+            maxULP: contractMaxULP,
             nearZeroAbsTol: nearZeroAbsTol,
             isDiscreteExact: isDiscreteExact
         )
@@ -307,12 +389,14 @@ private struct AuditAccumulator {
 
         if expected.isFinite, actuals.v8.isFinite {
             if match.ulp == 0 { exactRoundedCount += 1 }
-            if match.ulp > observedMaxULP { observedMaxULP = match.ulp }
             if !isDiscreteBoundaryMatch {
                 if !match.passed || Swift.abs(expected) > nearZeroAbsTol {
+                    if match.ulp > observedMaxULP {
+                        observedMaxULP = match.ulp
+                        worstInputDescription = inputDesc
+                    }
                     if match.relErr > observedMaxRelErr {
                         observedMaxRelErr = match.relErr
-                        worstInputDescription = inputDesc
                     }
                     tracker.record(
                         StatRegimeWorstPoint(
@@ -329,6 +413,22 @@ private struct AuditAccumulator {
         }
     }
 
+    mutating func merge(_ card: StatAuditScorecard) {
+        totalEvaluations += card.totalEvaluations
+        exactRoundedCount += card.exactRoundedCount
+        crossWidthMismatchCount += card.crossWidthMismatchCount
+        specialValueMismatchCount += card.specialValueMismatchCount
+        errorViolationCount += card.errorViolationCount
+        if card.observedMaxRelErr > observedMaxRelErr { observedMaxRelErr = card.observedMaxRelErr }
+        if card.observedMaxULP > observedMaxULP {
+            observedMaxULP = card.observedMaxULP
+            worstInputDescription = card.worstInputDescription
+        } else if worstInputDescription == "none", card.worstInputDescription != "none" {
+            worstInputDescription = card.worstInputDescription
+        }
+        for pt in card.topWorstPoints { tracker.record(pt) }
+    }
+
     private func widthsAgree(_ a: WidthActuals) -> Bool {
         if a.v1.isNaN, a.v2.isNaN, a.v4.isNaN, a.v8.isNaN { return true }
         if a.v1.isNaN || a.v2.isNaN || a.v4.isNaN || a.v8.isNaN { return false }
@@ -342,7 +442,7 @@ private struct AuditAccumulator {
             function: function,
             totalEvaluations: totalEvaluations,
             observedMaxRelErr: observedMaxRelErr,
-            contractMaxRelErr: contractMaxRelErr,
+            contractMaxULP: contractMaxULP,
             nearZeroAbsTol: nearZeroAbsTol,
             observedMaxULP: observedMaxULP,
             exactRoundedCount: exactRoundedCount,

@@ -12,19 +12,19 @@ extension SIMDDistributions {
     /// Standard normal cumulative distribution function `Phi(x)` across 2 lanes.
     @inline(__always)
     public static func normalCDF(_ x: SIMD2<Double>) -> SIMD2<Double> {
-        DistributionRecipes.standardNormalCDF(x, using: SIMDDistributionBackend<SIMD2<Double>>.self)
+        SpecialFunctionKernels.normalCDF(x)
     }
 
     /// Standard normal cumulative distribution function `Phi(x)` across 4 lanes.
     @inline(__always)
     public static func normalCDF(_ x: SIMD4<Double>) -> SIMD4<Double> {
-        DistributionRecipes.standardNormalCDF(x, using: SIMDDistributionBackend<SIMD4<Double>>.self)
+        SIMD4<Double>(lowHalf: normalCDF(x.lowHalf), highHalf: normalCDF(x.highHalf))
     }
 
     /// Standard normal cumulative distribution function `Phi(x)` across 8 lanes.
     @inline(__always)
     public static func normalCDF(_ x: SIMD8<Double>) -> SIMD8<Double> {
-        DistributionRecipes.standardNormalCDF(x, using: SIMDDistributionBackend<SIMD8<Double>>.self)
+        SIMD8<Double>(lowHalf: normalCDF(x.lowHalf), highHalf: normalCDF(x.highHalf))
     }
 
     /// Standard normal inverse CDF `Phi^{-1}(u)`.
@@ -360,18 +360,104 @@ extension SIMDDistributions {
 
 enum SpecialFunctionKernels {
     @inline(__always)
+    static func stirlingSeries(_ a: SIMD2<Double>) -> SIMD2<Double> {
+        let inv = 1.0 / a
+        let inv2 = inv * inv
+        let p0 = 1.0 / 1188.0 + inv2 * (-691.0 / 360_360.0)
+        let p1 = -1.0 / 1680.0 + inv2 * p0
+        let p2 = 1.0 / 1260.0 + inv2 * p1
+        let p3 = -1.0 / 360.0 + inv2 * p2
+        return inv * (1.0 / 12.0 + inv2 * p3)
+    }
+
+    @inline(__always)
+    static func logRatioMinusOffset(ratio: SIMD2<Double>, offset u: SIMD2<Double>) -> SIMD2<Double> {
+        let small = SIMDMath.abs(u) .<= 0.3
+        var res = SIMD2<Double>.zero
+        if any(small) {
+            let su = u.replacing(with: 0.0, where: .!small)
+            let v = su / (2.0 + su)
+            let v2 = v * v
+            let p0 = 1.0 / 15.0 + v2 * (1.0 / 17.0)
+            let p1 = 1.0 / 11.0 + v2 * (1.0 / 13.0 + v2 * p0)
+            let p2 = 1.0 / 7.0 + v2 * (1.0 / 9.0 + v2 * p1)
+            let poly = 1.0 / 3.0 + v2 * (1.0 / 5.0 + v2 * p2)
+            let val = (-su * su) / (2.0 + su) + 2.0 * v * v2 * poly
+            res = res.replacing(with: val, where: small)
+        }
+        let large = .!small
+        if any(large) {
+            let sr = ratio.replacing(with: 1.0, where: small)
+            res = res.replacing(with: SIMDMath.log(sr) - u, where: large)
+        }
+        return res
+    }
+
+    @inline(__always)
+    static func normalCDF(_ x: SIMD2<Double>) -> SIMD2<Double> {
+        let invSqrt2Hi = SIMD2<Double>(repeating: 0x1.6a09e667f3bcdp-1)
+        let invSqrt2Lo = SIMD2<Double>(repeating: -0x1.bdd3413b26456p-55)
+        let invSqrtPi = 0.56418958354775627928
+        let nx = -x
+        let yHi = nx * invSqrt2Hi
+        var res = 0.5 * SIMDMath.erfc(yHi)
+        let needCorr = (x .< -2.0) .& (x .> -38.5)
+        if any(needCorr) {
+            let yLo = (-yHi).addingProduct(nx, invSqrt2Hi) + nx * invSqrt2Lo
+            let safeY = yHi.replacing(with: 0.0, where: .!needCorr)
+            let eHalf = SIMDMath.exp(-0.5 * safeY * safeY)
+            let corr = (invSqrtPi * eHalf) * (eHalf * yLo)
+            res = res.replacing(with: SIMDMath.max(res - corr, SIMD2<Double>.zero), where: needCorr)
+        }
+        return res
+    }
+}
+
+extension SpecialFunctionKernels {
+    @inline(__always)
     static func regularizedLowerGamma(x: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
+        regularizedGammaSIMD2(x: x, shape: shape, useUpper: false)
+    }
+
+    @inline(__always)
+    static func regularizedUpperGamma(x: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
+        regularizedGammaSIMD2(x: x, shape: shape, useUpper: true)
+    }
+
+    @inline(__always)
+    static func regularizedUpperGamma(x: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(
+            lowHalf: regularizedUpperGamma(x: x.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedUpperGamma(x: x.highHalf, shape: shape.highHalf)
+        )
+    }
+
+    @inline(__always)
+    static func regularizedUpperGamma(x: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(
+            lowHalf: regularizedUpperGamma(x: x.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedUpperGamma(x: x.highHalf, shape: shape.highHalf)
+        )
+    }
+
+    @inline(__always)
+    private static func regularizedGammaSIMD2(
+        x: SIMD2<Double>,
+        shape: SIMD2<Double>,
+        useUpper: Bool
+    ) -> SIMD2<Double> {
         let isValid = (x .== x) .& (shape .> 0.0) .& (shape .< .infinity)
         let isInterior = isValid .& (x .> 0.0) .& (x .< .infinity)
         if all(isInterior), shape[0] == shape[1], shape[0] >= 1.0, shape[0] <= 12.0,
-            shape[0].rounded() == shape[0], all(x .>= 0.5 * shape)
+            shape[0].rounded() == shape[0], useUpper || all(x .>= 0.5 * shape)
         {
             let n = Int(shape[0])
             var sum = SIMD2<Double>(repeating: 1.0)
             for k in stride(from: n - 1, through: 1, by: -1) {
                 sum = 1.0 + sum * (x / Double(k))
             }
-            let val = 1.0 - SIMDMath.exp(-x) * sum
+            let tail = SIMDMath.exp(-x) * sum
+            let val = useUpper ? tail : (1.0 - tail)
             return SIMDMath.min(SIMDMath.max(val, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
         }
 
@@ -379,27 +465,55 @@ enum SpecialFunctionKernels {
         if any(isInterior) {
             let sx = x.replacing(with: 1.0, where: .!isInterior)
             let sa = shape.replacing(with: 1.0, where: .!isInterior)
+            let isSmallA = isInterior .& (sa .< 12.0)
+            let lgSmall = any(isSmallA) ? SIMDMath.lgamma(sa.replacing(with: 1.0, where: .!isSmallA)) : .zero
             let (cdf, _) = gammaCDFAndFrontSIMD2(
-                x: sx, shape: sa, logGammaA: SIMDMath.lgamma(sa),
-                useUpper: SIMDMask<SIMD2<Int64>>(repeating: false), active: isInterior
+                x: sx, shape: sa, logGammaSmall: lgSmall,
+                useUpper: SIMDMask<SIMD2<Int64>>(repeating: useUpper), active: isInterior
             )
             res = res.replacing(with: cdf, where: isInterior)
         }
 
-        res = res.replacing(with: 0.0, where: isValid .& (x .<= 0.0))
-        res = res.replacing(with: 1.0, where: isValid .& (x .== .infinity))
+        res = res.replacing(with: useUpper ? 1.0 : 0.0, where: isValid .& (x .<= 0.0))
+        res = res.replacing(with: useUpper ? 0.0 : 1.0, where: isValid .& (x .== .infinity))
         return res.replacing(with: .nan, where: .!isValid)
+    }
+
+    @inline(__always)
+    static func gammaFrontSIMD2(
+        x: SIMD2<Double>,
+        shape a: SIMD2<Double>,
+        logGammaSmall: SIMD2<Double>
+    ) -> SIMD2<Double> {
+        let isLarge = a .>= 12.0
+        var front = SIMD2<Double>.zero
+        if any(isLarge) {
+            let sa = a.replacing(with: 12.0, where: .!isLarge)
+            let sx = x.replacing(with: 12.0, where: .!isLarge)
+            let u = (sx - sa) / sa
+            let logDiff = logRatioMinusOffset(ratio: sx / sa, offset: u)
+            let val = (sa * (0.5 / Double.pi)).squareRoot() * SIMDMath.exp(sa * logDiff - stirlingSeries(sa))
+            front = front.replacing(with: val, where: isLarge)
+        }
+        let isSmall = .!isLarge
+        if any(isSmall) {
+            let sa = a.replacing(with: 1.0, where: isLarge)
+            let sx = x.replacing(with: 1.0, where: isLarge)
+            let val = SIMDMath.exp(-sx + sa * SIMDMath.log(sx) - logGammaSmall)
+            front = front.replacing(with: val, where: isSmall)
+        }
+        return front
     }
 
     @inline(__always)
     static func gammaCDFAndFrontSIMD2(
         x: SIMD2<Double>,
         shape: SIMD2<Double>,
-        logGammaA: SIMD2<Double>,
+        logGammaSmall: SIMD2<Double>,
         useUpper: SIMDMask<SIMD2<Int64>>,
         active: SIMDMask<SIMD2<Int64>>
     ) -> (cdf: SIMD2<Double>, front: SIMD2<Double>) {
-        let front = SIMDMath.exp(-x + shape * SIMDMath.log(x) - logGammaA)
+        let front = gammaFrontSIMD2(x: x, shape: shape, logGammaSmall: logGammaSmall)
         let useSeries = active .& (x .< shape + 1.0)
         let useCF = active .& (.!useSeries)
         var cdf = SIMD2<Double>.zero
@@ -472,14 +586,6 @@ enum SpecialFunctionKernels {
         return h
     }
 
-    private static func stirlingHalfDiff(_ a: SIMD2<Double>) -> SIMD2<Double> {
-        let invA = 1.0 / a
-        let invA2 = invA * invA
-        return 0.5 * SIMDMath.log(a) - 0.125 * invA + (invA * invA2) * (1.0 / 192.0 - invA2 * (1.0 / 640.0))
-    }
-}
-
-extension SpecialFunctionKernels {
     @inline(__always)
     private static func powInt(_ x: SIMD2<Double>, _ n: Int) -> SIMD2<Double> {
         var res = SIMD2<Double>(repeating: 1.0)
@@ -494,8 +600,12 @@ extension SpecialFunctionKernels {
     }
 
     @inline(__always)
-    private static func betaPolyIntBeta(x: SIMD2<Double>, alpha: SIMD2<Double>, m: Int) -> SIMD2<Double> {
-        let oneMinusX = 1.0 - x
+    private static func betaPolyIntBeta(
+        x: SIMD2<Double>,
+        oneMinusX: SIMD2<Double>,
+        alpha: SIMD2<Double>,
+        m: Int
+    ) -> SIMD2<Double> {
         let xa: SIMD2<Double> =
             if alpha[0] == alpha[1], alpha[0] >= 1.0, alpha[0] <= 8.0, alpha[0].rounded() == alpha[0] {
                 powInt(x, Int(alpha[0]))
@@ -517,36 +627,45 @@ extension SpecialFunctionKernels {
         alpha: SIMD2<Double>,
         beta: SIMD2<Double>
     ) -> SIMD2<Double> {
+        regularizedIncompleteBetaPair(x: x, oneMinusX: 1.0 - x, alpha: alpha, beta: beta)
+    }
+
+    @inline(__always)
+    static func regularizedIncompleteBetaPair(
+        x: SIMD2<Double>,
+        oneMinusX: SIMD2<Double>,
+        alpha: SIMD2<Double>,
+        beta: SIMD2<Double>
+    ) -> SIMD2<Double> {
         let isValid = (x .== x) .& (alpha .> 0.0) .& (alpha .< .infinity) .& (beta .> 0.0) .& (beta .< .infinity)
         let isInterior = isValid .& (x .> 0.0) .& (x .< 1.0)
         if all(isInterior) {
             if beta[0] == beta[1], beta[0] >= 1.0, beta[0] <= 8.0, beta[0].rounded() == beta[0] {
-                return betaPolyIntBeta(x: x, alpha: alpha, m: Int(beta[0]))
+                return betaPolyIntBeta(x: x, oneMinusX: oneMinusX, alpha: alpha, m: Int(beta[0]))
             }
             if alpha[0] == alpha[1], alpha[0] >= 1.0, alpha[0] <= 8.0, alpha[0].rounded() == alpha[0],
                 all(x .>= alpha / (alpha + beta))
             {
-                return 1.0 - betaPolyIntBeta(x: 1.0 - x, alpha: beta, m: Int(alpha[0]))
+                return 1.0 - betaPolyIntBeta(x: oneMinusX, oneMinusX: x, alpha: beta, m: Int(alpha[0]))
             }
         }
 
         var res = SIMD2<Double>.zero
         if any(isInterior) {
             let sx = x.replacing(with: 0.5, where: .!isInterior)
+            let s1mX = oneMinusX.replacing(with: 0.5, where: .!isInterior)
             let sa = alpha.replacing(with: 1.0, where: .!isInterior)
             let sb = beta.replacing(with: 1.0, where: .!isInterior)
-            var logBetaTerm = SIMDMath.lgamma(sa + sb) - SIMDMath.lgamma(sa) - SIMDMath.lgamma(sb)
-            let lgammaHalf = 0.572364942924700087
-            let halfB = (sb .== 0.5) .& (sa .>= 100.0)
-            let halfA = (sa .== 0.5) .& (sb .>= 100.0)
-            if any(halfB) {
-                logBetaTerm = logBetaTerm.replacing(with: stirlingHalfDiff(sa) - lgammaHalf, where: halfB)
-            }
-            if any(halfA) {
-                logBetaTerm = logBetaTerm.replacing(with: stirlingHalfDiff(sb) - lgammaHalf, where: halfA)
-            }
+            let bothSmall = isInterior .& (sa .< 12.0) .& (sb .< 12.0)
+            let lbSmall =
+                any(bothSmall)
+                ? (SIMDMath.lgamma(sa.replacing(with: 1.0, where: .!bothSmall))
+                    + SIMDMath.lgamma(sb.replacing(with: 1.0, where: .!bothSmall))
+                    - SIMDMath.lgamma((sa + sb).replacing(with: 2.0, where: .!bothSmall)))
+                : .zero
             let (cdf, _) = betaCDFAndFrontSIMD2(
-                x: sx, alpha: sa, beta: sb, logBeta: -logBetaTerm, active: isInterior
+                x: sx, oneMinusX: s1mX, alpha: sa, beta: sb, logBetaSmall: lbSmall,
+                useUpper: SIMDMask<SIMD2<Int64>>(repeating: false), active: isInterior
             )
             res = res.replacing(with: cdf, where: isInterior)
         }
@@ -557,21 +676,76 @@ extension SpecialFunctionKernels {
     }
 
     @inline(__always)
+    static func betaFrontSIMD2(
+        x: SIMD2<Double>,
+        oneMinusX: SIMD2<Double>,
+        alpha a: SIMD2<Double>,
+        beta b: SIMD2<Double>,
+        logBetaSmall: SIMD2<Double>
+    ) -> SIMD2<Double> {
+        let logX = SIMDMath.log(x).replacing(with: SIMDMath.log1p(-oneMinusX), where: x .> 0.5)
+        let log1mX = SIMDMath.log(oneMinusX).replacing(with: SIMDMath.log1p(-x), where: oneMinusX .> 0.5)
+        let aLarge = a .>= 12.0
+        let bLarge = b .>= 12.0
+        let bothLarge = aLarge .& bLarge
+        let bothSmall = (.!aLarge) .& (.!bLarge)
+        let oneLarge = aLarge .!= bLarge
+        var front = SIMD2<Double>.zero
+
+        if any(bothLarge) {
+            let sa = a.replacing(with: 12.0, where: .!bothLarge)
+            let sb = b.replacing(with: 12.0, where: .!bothLarge)
+            let sx = x.replacing(with: 0.5, where: .!bothLarge)
+            let s1mX = oneMinusX.replacing(with: 0.5, where: .!bothLarge)
+            let sum = sa + sb
+            let mu = sa / sum
+            let oneMinusMu = sb / sum
+            let u = (sx - mu) / mu
+            let v = (s1mX - oneMinusMu) / oneMinusMu
+            let sDiff = stirlingSeries(sum) - stirlingSeries(sa) - stirlingSeries(sb)
+            let scale = ((sa * sb) / (2.0 * Double.pi * sum)).squareRoot()
+            let logU = logRatioMinusOffset(ratio: sx / mu, offset: u)
+            let logV = logRatioMinusOffset(ratio: s1mX / oneMinusMu, offset: v)
+            let val = scale * SIMDMath.exp(sa * logU + sb * logV + sDiff)
+            front = front.replacing(with: val, where: bothLarge)
+        }
+        if any(oneLarge) {
+            let sa = a.replacing(with: 12.0, where: .!oneLarge)
+            let sb = b.replacing(with: 1.0, where: .!oneLarge)
+            let hi = SIMDMath.max(sa, sb)
+            let lo = SIMDMath.min(sa, sb)
+            let r = lo / hi
+            let lgRatio =
+                hi * logRatioMinusOffset(ratio: 1.0 + r, offset: r) - 0.5 * SIMDMath.log1p(r)
+                + lo * SIMDMath.log(hi + lo) + stirlingSeries(hi + lo) - stirlingSeries(hi) - SIMDMath.lgamma(lo)
+            let val = SIMDMath.exp(sa * logX + sb * log1mX + lgRatio)
+            front = front.replacing(with: val, where: oneLarge)
+        }
+        if any(bothSmall) {
+            let val = SIMDMath.exp(a * logX + b * log1mX - logBetaSmall)
+            front = front.replacing(with: val, where: bothSmall)
+        }
+        return front
+    }
+
+    @inline(__always)
     static func betaCDFAndFrontSIMD2(
         x: SIMD2<Double>,
+        oneMinusX: SIMD2<Double>,
         alpha: SIMD2<Double>,
         beta: SIMD2<Double>,
-        logBeta: SIMD2<Double>,
+        logBetaSmall: SIMD2<Double>,
+        useUpper: SIMDMask<SIMD2<Int64>>,
         active: SIMDMask<SIMD2<Int64>>
     ) -> (cdf: SIMD2<Double>, front: SIMD2<Double>) {
-        let front = SIMDMath.exp(alpha * SIMDMath.log(x) + beta * SIMDMath.log1p(-x) - logBeta)
+        let front = betaFrontSIMD2(x: x, oneMinusX: oneMinusX, alpha: alpha, beta: beta, logBetaSmall: logBetaSmall)
         let reflect = x .>= (alpha + 1.0) / (alpha + beta + 2.0)
-        let cfX = x.replacing(with: 1.0 - x, where: reflect)
+        let cfX = x.replacing(with: oneMinusX, where: reflect)
         let cfA = alpha.replacing(with: beta, where: reflect)
         let cfB = beta.replacing(with: alpha, where: reflect)
         let cf = betaContinuedFractionSIMD2(x: cfX, a: cfA, b: cfB, active: active)
         let raw = front * cf / cfA
-        let folded = raw.replacing(with: 1.0 - raw, where: reflect)
+        let folded = raw.replacing(with: 1.0 - raw, where: reflect .!= useUpper)
         let clamped = SIMDMath.min(SIMDMath.max(folded, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
         return (clamped, front)
     }
@@ -627,16 +801,20 @@ extension SpecialFunctionKernels {
         let isValid = (t .== t) .& (df .> 0.0) .& (df .< .infinity)
         let t2 = t * t
         let isFiniteT = isValid .& (t2 .< .infinity)
-        let useCenter = isFiniteT .& (t2 .< df)
+        let useCenter = isFiniteT .& (t2 .< 1.0)
         let useTail = isFiniteT .& (.!useCenter)
         var res = SIMD2<Double>.zero
 
         if any(useCenter) {
             let safeT2 = t2.replacing(with: 0.0, where: .!useCenter)
             let safeDF = df.replacing(with: 1.0, where: .!useCenter)
-            let u = safeT2 / (safeDF + safeT2)
+            let denom = safeDF + safeT2
+            let u = safeT2 / denom
+            let oneMinusU = safeDF / denom
             let centerHalf =
-                0.5 * regularizedIncompleteBeta(x: u, alpha: SIMD2<Double>(repeating: 0.5), beta: 0.5 * safeDF)
+                0.5
+                * regularizedIncompleteBetaPair(
+                    x: u, oneMinusX: oneMinusU, alpha: SIMD2<Double>(repeating: 0.5), beta: 0.5 * safeDF)
             let centerVal = (0.5 - centerHalf).replacing(with: 0.5 + centerHalf, where: t .> 0.0)
             res = res.replacing(with: centerVal, where: useCenter)
         }
@@ -644,9 +822,13 @@ extension SpecialFunctionKernels {
         if any(useTail) {
             let safeT2 = t2.replacing(with: 1.0, where: .!useTail)
             let safeDF = df.replacing(with: 1.0, where: .!useTail)
-            let w = safeDF / (safeDF + safeT2)
+            let denom = safeDF + safeT2
+            let w = safeDF / denom
+            let oneMinusW = safeT2 / denom
             let halfTail =
-                0.5 * regularizedIncompleteBeta(x: w, alpha: 0.5 * safeDF, beta: SIMD2<Double>(repeating: 0.5))
+                0.5
+                * regularizedIncompleteBetaPair(
+                    x: w, oneMinusX: oneMinusW, alpha: 0.5 * safeDF, beta: SIMD2<Double>(repeating: 0.5))
             let tailVal = halfTail.replacing(with: 1.0 - halfTail, where: t .> 0.0)
             res = res.replacing(with: tailVal, where: useTail)
         }

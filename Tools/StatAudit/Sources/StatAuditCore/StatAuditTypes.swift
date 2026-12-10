@@ -58,8 +58,8 @@ public struct StatRegimeWorstTracker: Sendable {
         }
         entries.append(candidate)
         entries.sort { lhs, rhs in
-            if lhs.relErr != rhs.relErr { return lhs.relErr > rhs.relErr }
-            return lhs.ulp > rhs.ulp
+            if lhs.ulp != rhs.ulp { return lhs.ulp > rhs.ulp }
+            return lhs.relErr > rhs.relErr
         }
         if entries.count > capacity {
             entries.removeLast(entries.count - capacity)
@@ -71,7 +71,7 @@ public struct StatAuditScorecard: Sendable {
     public let function: SpecialFunctionID
     public let totalEvaluations: Int
     public let observedMaxRelErr: Double
-    public let contractMaxRelErr: Double
+    public let contractMaxULP: UInt64
     public let nearZeroAbsTol: Double
     public let observedMaxULP: UInt64
     public let exactRoundedCount: Int
@@ -95,20 +95,20 @@ public struct StatAuditScorecard: Sendable {
 // MARK: - Audit Profiles
 
 public struct StatUnaryAuditProfile: Sendable {
-    public let maxRelErr: Double
+    public let maxULP: UInt64
     public let nearZeroAbsTol: Double
     public let referenceEvaluator: @Sendable (Double) -> Double
     public let sampleGenerator: @Sendable (Int) -> [Double]
     public let goldenAnchors: [StatAnchorVector]
 
     public init(
-        maxRelErr: Double,
+        maxULP: UInt64,
         nearZeroAbsTol: Double,
         referenceEvaluator: @escaping @Sendable (Double) -> Double,
         sampleGenerator: @escaping @Sendable (Int) -> [Double],
         goldenAnchors: [StatAnchorVector]
     ) {
-        self.maxRelErr = maxRelErr
+        self.maxULP = maxULP
         self.nearZeroAbsTol = nearZeroAbsTol
         self.referenceEvaluator = referenceEvaluator
         self.sampleGenerator = sampleGenerator
@@ -117,7 +117,7 @@ public struct StatUnaryAuditProfile: Sendable {
 }
 
 public struct StatBinaryAuditProfile: Sendable {
-    public let maxRelErr: Double
+    public let maxULP: UInt64
     public let nearZeroAbsTol: Double
     public let isDiscreteExact: Bool
     public let referenceEvaluator: @Sendable (Double, Double) -> Double
@@ -126,7 +126,7 @@ public struct StatBinaryAuditProfile: Sendable {
     public let goldenAnchors: [StatAnchorVector]
 
     public init(
-        maxRelErr: Double,
+        maxULP: UInt64,
         nearZeroAbsTol: Double,
         isDiscreteExact: Bool = false,
         referenceEvaluator: @escaping @Sendable (Double, Double) -> Double,
@@ -134,7 +134,7 @@ public struct StatBinaryAuditProfile: Sendable {
         sampleGenerator: @escaping @Sendable (Int) -> [StatBinaryInput],
         goldenAnchors: [StatAnchorVector]
     ) {
-        self.maxRelErr = maxRelErr
+        self.maxULP = maxULP
         self.nearZeroAbsTol = nearZeroAbsTol
         self.isDiscreteExact = isDiscreteExact
         self.referenceEvaluator = referenceEvaluator
@@ -145,7 +145,7 @@ public struct StatBinaryAuditProfile: Sendable {
 }
 
 public struct StatTernaryAuditProfile: Sendable {
-    public let maxRelErr: Double
+    public let maxULP: UInt64
     public let nearZeroAbsTol: Double
     public let isDiscreteExact: Bool
     public let referenceEvaluator: @Sendable (Double, Double, Double) -> Double
@@ -154,7 +154,7 @@ public struct StatTernaryAuditProfile: Sendable {
     public let goldenAnchors: [StatAnchorVector]
 
     public init(
-        maxRelErr: Double,
+        maxULP: UInt64,
         nearZeroAbsTol: Double,
         isDiscreteExact: Bool = false,
         referenceEvaluator: @escaping @Sendable (Double, Double, Double) -> Double,
@@ -162,7 +162,7 @@ public struct StatTernaryAuditProfile: Sendable {
         sampleGenerator: @escaping @Sendable (Int) -> [StatTernaryInput],
         goldenAnchors: [StatAnchorVector]
     ) {
-        self.maxRelErr = maxRelErr
+        self.maxULP = maxULP
         self.nearZeroAbsTol = nearZeroAbsTol
         self.isDiscreteExact = isDiscreteExact
         self.referenceEvaluator = referenceEvaluator

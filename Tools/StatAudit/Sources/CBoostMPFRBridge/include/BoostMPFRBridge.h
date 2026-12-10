@@ -24,6 +24,32 @@ double stat_mpfr_poisson_inv_cdf(double u, double rate);
 double stat_mpfr_binomial_inv_cdf(double u, double trials, double probability);
 double stat_mpfr_neg_binomial_inv_cdf(double u, double successes, double probability);
 
+double stat_mpfr_uniform_cdf(double x, double min, double max);
+double stat_mpfr_uniform_inv_cdf(double u, double min, double max);
+double stat_mpfr_normal_dist_cdf(double x, double mean, double std);
+double stat_mpfr_normal_dist_inv_cdf(double u, double mean, double std);
+double stat_mpfr_triangular_cdf(double x, double min, double mode, double max);
+double stat_mpfr_triangular_inv_cdf(double u, double min, double mode, double max);
+double stat_mpfr_pert_cdf(double x, double min, double mode, double max);
+double stat_mpfr_pert_inv_cdf(double u, double min, double mode, double max);
+double stat_mpfr_lognormal_cdf(double x, double mu, double sigma);
+double stat_mpfr_lognormal_inv_cdf(double u, double mu, double sigma);
+double stat_mpfr_student_t_dist_cdf(double x, double df, double loc, double scale);
+double stat_mpfr_student_t_dist_inv_cdf(double u, double df, double loc, double scale);
+double stat_mpfr_gamma_dist_cdf(double x, double shape, double scale);
+double stat_mpfr_gamma_dist_inv_cdf(double u, double shape, double scale);
+double stat_mpfr_exponential_cdf(double x, double rate);
+double stat_mpfr_exponential_inv_cdf(double u, double rate);
+
+double stat_mpfr_bernoulli_cdf(double x, double probability);
+double stat_mpfr_bernoulli_inv_cdf(double u, double probability);
+double stat_mpfr_categorical_cdf(double x, const double *weights, const double *values, int count);
+double stat_mpfr_categorical_inv_cdf(double u, const double *weights, const double *values, int count);
+double stat_mpfr_discrete_uniform_cdf(double x, double min, double max);
+double stat_mpfr_discrete_uniform_inv_cdf(double u, double min, double max);
+double stat_mpfr_geometric_cdf(double x, double probability);
+double stat_mpfr_geometric_inv_cdf(double u, double probability);
+
 #ifdef __cplusplus
 }
 #endif

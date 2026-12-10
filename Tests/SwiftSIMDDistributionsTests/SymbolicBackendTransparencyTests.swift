@@ -17,7 +17,9 @@ private indirect enum ASTExpr: Sendable {
     case div(Self, Self)
     case neg(Self)
     case exp(Self)
+    case expm1(Self)
     case log(Self)
+    case log1p(Self)
     case sqrt(Self)
     case floor(Self)
     case erfc(Self)
@@ -25,9 +27,11 @@ private indirect enum ASTExpr: Sendable {
     case max(Self, Self)
     case clamp(Self, Self, Self)
     case select(ASTMask, Self, Self)
+    case normalCDF(Self)
     case standardNormalInvCDF(Self)
     case studentTCDF(Self, Self)
     case regularizedLowerGamma(Self, Self)
+    case regularizedUpperGamma(Self, Self)
     case regularizedIncompleteBeta(Self, Self, Self)
     case gammaInvCDF(Self, Self)
     case betaInvCDF(Self, Self, Self)
@@ -72,7 +76,9 @@ private struct FoldingBackend: DistributionBackend {
     static func div(_ lhs: Value, _ rhs: Value) -> Value { SymbolicValue(expr: .div(lhs.expr, rhs.expr)) }
     static func neg(_ x: Value) -> Value { SymbolicValue(expr: .neg(x.expr)) }
     static func exp(_ x: Value) -> Value { SymbolicValue(expr: .exp(x.expr)) }
+    static func expm1(_ x: Value) -> Value { SymbolicValue(expr: .expm1(x.expr)) }
     static func log(_ x: Value) -> Value { SymbolicValue(expr: .log(x.expr)) }
+    static func log1p(_ x: Value) -> Value { SymbolicValue(expr: .log1p(x.expr)) }
     static func sqrt(_ x: Value) -> Value { SymbolicValue(expr: .sqrt(x.expr)) }
     static func floor(_ x: Value) -> Value { SymbolicValue(expr: .floor(x.expr)) }
     static func erfc(_ x: Value) -> Value { SymbolicValue(expr: .erfc(x.expr)) }
@@ -139,10 +145,14 @@ private struct FoldingBackend: DistributionBackend {
         return SymbolicValue(expr: e)
     }
 
+    static func normalCDF(_ x: Value) -> Value { SymbolicValue(expr: .normalCDF(x.expr)) }
     static func standardNormalInvCDF(_ u: Value) -> Value { SymbolicValue(expr: .standardNormalInvCDF(u.expr)) }
     static func studentTCDF(_ t: Value, df: Value) -> Value { SymbolicValue(expr: .studentTCDF(t.expr, df.expr)) }
     static func regularizedLowerGamma(x: Value, shape: Value) -> Value {
         SymbolicValue(expr: .regularizedLowerGamma(x.expr, shape.expr))
+    }
+    static func regularizedUpperGamma(x: Value, shape: Value) -> Value {
+        SymbolicValue(expr: .regularizedUpperGamma(x.expr, shape.expr))
     }
     static func regularizedIncompleteBeta(x: Value, alpha: Value, beta: Value) -> Value {
         SymbolicValue(expr: .regularizedIncompleteBeta(x.expr, alpha.expr, beta.expr))
@@ -174,7 +184,9 @@ private struct DynamicSymbolicBackend: DistributionBackend {
     static func div(_ lhs: Value, _ rhs: Value) -> Value { FoldingBackend.div(lhs, rhs) }
     static func neg(_ x: Value) -> Value { FoldingBackend.neg(x) }
     static func exp(_ x: Value) -> Value { FoldingBackend.exp(x) }
+    static func expm1(_ x: Value) -> Value { FoldingBackend.expm1(x) }
     static func log(_ x: Value) -> Value { FoldingBackend.log(x) }
+    static func log1p(_ x: Value) -> Value { FoldingBackend.log1p(x) }
     static func sqrt(_ x: Value) -> Value { FoldingBackend.sqrt(x) }
     static func floor(_ x: Value) -> Value { FoldingBackend.floor(x) }
     static func erfc(_ x: Value) -> Value { FoldingBackend.erfc(x) }
@@ -233,10 +245,14 @@ private struct DynamicSymbolicBackend: DistributionBackend {
         return SymbolicValue(expr: e)
     }
 
+    static func normalCDF(_ x: Value) -> Value { FoldingBackend.normalCDF(x) }
     static func standardNormalInvCDF(_ u: Value) -> Value { FoldingBackend.standardNormalInvCDF(u) }
     static func studentTCDF(_ t: Value, df: Value) -> Value { FoldingBackend.studentTCDF(t, df: df) }
     static func regularizedLowerGamma(x: Value, shape: Value) -> Value {
         FoldingBackend.regularizedLowerGamma(x: x, shape: shape)
+    }
+    static func regularizedUpperGamma(x: Value, shape: Value) -> Value {
+        FoldingBackend.regularizedUpperGamma(x: x, shape: shape)
     }
     static func regularizedIncompleteBeta(x: Value, alpha: Value, beta: Value) -> Value {
         FoldingBackend.regularizedIncompleteBeta(x: x, alpha: alpha, beta: beta)
@@ -344,7 +360,9 @@ private enum ASTInterpreter {
 
         case let .neg(x): SIMDDistributionBackend<SIMD8<Double>>.neg(evalExpr(x, using: &backend, cache: &cache))
         case let .exp(x): SIMDDistributionBackend<SIMD8<Double>>.exp(evalExpr(x, using: &backend, cache: &cache))
+        case let .expm1(x): SIMDDistributionBackend<SIMD8<Double>>.expm1(evalExpr(x, using: &backend, cache: &cache))
         case let .log(x): SIMDDistributionBackend<SIMD8<Double>>.log(evalExpr(x, using: &backend, cache: &cache))
+        case let .log1p(x): SIMDDistributionBackend<SIMD8<Double>>.log1p(evalExpr(x, using: &backend, cache: &cache))
         case let .sqrt(x): SIMDDistributionBackend<SIMD8<Double>>.sqrt(evalExpr(x, using: &backend, cache: &cache))
         case let .floor(x): SIMDDistributionBackend<SIMD8<Double>>.floor(evalExpr(x, using: &backend, cache: &cache))
         case let .erfc(x): SIMDDistributionBackend<SIMD8<Double>>.erfc(evalExpr(x, using: &backend, cache: &cache))
@@ -369,6 +387,9 @@ private enum ASTInterpreter {
                 then: evalExpr(t, using: &backend, cache: &cache),
                 else: evalExpr(e, using: &backend, cache: &cache))
 
+        case let .normalCDF(x):
+            SIMDDistributionBackend<SIMD8<Double>>.normalCDF(evalExpr(x, using: &backend, cache: &cache))
+
         case let .standardNormalInvCDF(u):
             SIMDDistributionBackend<SIMD8<Double>>.standardNormalInvCDF(evalExpr(u, using: &backend, cache: &cache))
 
@@ -378,6 +399,10 @@ private enum ASTInterpreter {
 
         case let .regularizedLowerGamma(x, s):
             SIMDDistributionBackend<SIMD8<Double>>.regularizedLowerGamma(
+                x: evalExpr(x, using: &backend, cache: &cache), shape: evalExpr(s, using: &backend, cache: &cache))
+
+        case let .regularizedUpperGamma(x, s):
+            SIMDDistributionBackend<SIMD8<Double>>.regularizedUpperGamma(
                 x: evalExpr(x, using: &backend, cache: &cache), shape: evalExpr(s, using: &backend, cache: &cache))
 
         case let .regularizedIncompleteBeta(x, a, b):
@@ -463,11 +488,11 @@ extension ASTInterpreter {
 
         case let .binomial(_, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
             let .min(a, b), let .max(a, b), let .studentTCDF(a, b), let .regularizedLowerGamma(a, b),
-            let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
+            let .regularizedUpperGamma(a, b), let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
             return countSelects(a) + countSelects(b)
 
-        case let .neg(x), let .exp(x), let .log(x), let .sqrt(x), let .floor(x),
-            let .erfc(x), let .standardNormalInvCDF(x):
+        case let .neg(x), let .exp(x), let .expm1(x), let .log(x), let .log1p(x), let .sqrt(x), let .floor(x),
+            let .erfc(x), let .normalCDF(x), let .standardNormalInvCDF(x):
             return countSelects(x)
 
         case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),
@@ -489,13 +514,13 @@ extension ASTInterpreter {
 
         case let .binomial(_, a, b), let .add(a, b), let .sub(a, b), let .mul(a, b), let .div(a, b),
             let .min(a, b), let .max(a, b), let .studentTCDF(a, b), let .regularizedLowerGamma(a, b),
-            let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
+            let .regularizedUpperGamma(a, b), let .gammaInvCDF(a, b), let .poissonInvCDF(a, b):
             return countSpecialInvNormal(a) + countSpecialInvNormal(b)
 
-        case let .neg(x), let .exp(x), let .log(x), let .sqrt(x), let .floor(x):
+        case let .neg(x), let .exp(x), let .expm1(x), let .log(x), let .log1p(x), let .sqrt(x), let .floor(x):
             return countSpecialInvNormal(x)
 
-        case let .erfc(x), let .standardNormalInvCDF(x):
+        case let .erfc(x), let .normalCDF(x), let .standardNormalInvCDF(x):
             return 1 + countSpecialInvNormal(x)
 
         case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),

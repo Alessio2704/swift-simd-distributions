@@ -62,7 +62,7 @@ struct SpecialFunctionGoldenTests {
                     }
                 let res = statMatchesReference(
                     actual: actual, expectedBits: vector.expectedBits,
-                    maxRelErr: vector.maxRelErr, nearZeroAbsTol: vector.nearZeroAbsTol)
+                    maxULP: vector.maxULP, nearZeroAbsTol: vector.nearZeroAbsTol)
                 #expect(res.passed, "\(fn.rawValue) \(width.swiftTypeName) failed '\(vector.label)' at x=\(x)")
             }
         }
@@ -77,12 +77,12 @@ struct SpecialFunctionGoldenTests {
                 #expect(
                     statMatchesReference(
                         actual: out8[lane], expectedBits: vec.expectedBits,
-                        maxRelErr: vec.maxRelErr, nearZeroAbsTol: vec.nearZeroAbsTol
+                        maxULP: vec.maxULP, nearZeroAbsTol: vec.nearZeroAbsTol
                     ).passed)
                 #expect(
                     statMatchesReference(
                         actual: lane4, expectedBits: vec.expectedBits,
-                        maxRelErr: vec.maxRelErr, nearZeroAbsTol: vec.nearZeroAbsTol
+                        maxULP: vec.maxULP, nearZeroAbsTol: vec.nearZeroAbsTol
                     ).passed)
             }
         }
@@ -103,7 +103,7 @@ struct SpecialFunctionGoldenTests {
                     }
                 let res = statMatchesReference(
                     actual: actual, expectedBits: vector.expectedBits,
-                    maxRelErr: vector.maxRelErr, nearZeroAbsTol: vector.nearZeroAbsTol,
+                    maxULP: vector.maxULP, nearZeroAbsTol: vector.nearZeroAbsTol,
                     isDiscreteExact: fn.isDiscreteQuantile)
                 #expect(res.passed, "\(fn.rawValue) \(width.swiftTypeName) failed '\(vector.label)' at (\(a), \(b))")
             }
@@ -117,7 +117,7 @@ struct SpecialFunctionGoldenTests {
                 #expect(
                     statMatchesReference(
                         actual: out8[lane], expectedBits: vec.expectedBits,
-                        maxRelErr: vec.maxRelErr, nearZeroAbsTol: vec.nearZeroAbsTol,
+                        maxULP: vec.maxULP, nearZeroAbsTol: vec.nearZeroAbsTol,
                         isDiscreteExact: fn.isDiscreteQuantile
                     ).passed)
             }
@@ -139,7 +139,7 @@ struct SpecialFunctionGoldenTests {
                     }
                 let res = statMatchesReference(
                     actual: actual, expectedBits: vector.expectedBits,
-                    maxRelErr: vector.maxRelErr, nearZeroAbsTol: vector.nearZeroAbsTol,
+                    maxULP: vector.maxULP, nearZeroAbsTol: vector.nearZeroAbsTol,
                     isDiscreteExact: fn.isDiscreteQuantile)
                 #expect(
                     res.passed,
@@ -156,7 +156,7 @@ struct SpecialFunctionGoldenTests {
                 #expect(
                     statMatchesReference(
                         actual: out8[lane], expectedBits: vec.expectedBits,
-                        maxRelErr: vec.maxRelErr, nearZeroAbsTol: vec.nearZeroAbsTol,
+                        maxULP: vec.maxULP, nearZeroAbsTol: vec.nearZeroAbsTol,
                         isDiscreteExact: fn.isDiscreteQuantile
                     ).passed)
             }

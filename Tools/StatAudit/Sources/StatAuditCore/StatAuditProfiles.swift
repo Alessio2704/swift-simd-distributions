@@ -8,7 +8,7 @@ public enum StatAuditProfiles {
         switch fn {
         case .normalCDF:
             return StatUnaryAuditProfile(
-                maxRelErr: 5.0e-13,
+                maxULP: 16,
                 nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_normal_cdf($0) },
                 sampleGenerator: { StatDomainSamplers.normalCDFSamples(count: $0) },
@@ -35,8 +35,8 @@ public enum StatAuditProfiles {
 
         case .standardNormalInvCDF:
             return StatUnaryAuditProfile(
-                maxRelErr: 1.0e-11,
-                nearZeroAbsTol: 1.0e-15,
+                maxULP: 16,
+                nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_std_normal_inv_cdf($0) },
                 sampleGenerator: { StatDomainSamplers.standardNormalInvCDFSamples(count: $0) },
                 goldenAnchors: [
@@ -70,8 +70,8 @@ public enum StatAuditProfiles {
         switch fn {
         case .studentTCDF:
             return StatBinaryAuditProfile(
-                maxRelErr: 1.0e-11,
-                nearZeroAbsTol: 1.0e-15,
+                maxULP: 100_000,
+                nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_student_t_cdf($0, $1) },
                 sampleGenerator: { StatDomainSamplers.studentTCDFSamples(count: $0) },
                 goldenAnchors: [
@@ -91,8 +91,8 @@ public enum StatAuditProfiles {
 
         case .regularizedLowerGamma:
             return StatBinaryAuditProfile(
-                maxRelErr: 1.0e-11,
-                nearZeroAbsTol: 1.0e-15,
+                maxULP: 5000,
+                nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_reg_lower_gamma($0, $1) },
                 sampleGenerator: { StatDomainSamplers.regularizedLowerGammaSamples(count: $0) },
                 goldenAnchors: [
@@ -112,8 +112,8 @@ public enum StatAuditProfiles {
 
         case .gammaInvCDF:
             return StatBinaryAuditProfile(
-                maxRelErr: 1.0e-9,
-                nearZeroAbsTol: 1.0e-15,
+                maxULP: 2000,
+                nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_gamma_inv_cdf($0, $1) },
                 sampleGenerator: { StatDomainSamplers.gammaInvCDFSamples(count: $0) },
                 goldenAnchors: [
@@ -133,7 +133,7 @@ public enum StatAuditProfiles {
 
         case .poissonInvCDF:
             return StatBinaryAuditProfile(
-                maxRelErr: 0.0,
+                maxULP: 0,
                 nearZeroAbsTol: 0.0,
                 isDiscreteExact: true,
                 referenceEvaluator: { stat_mpfr_poisson_inv_cdf($0, $1) },
@@ -164,8 +164,8 @@ extension StatAuditProfiles {
         switch fn {
         case .regularizedIncompleteBeta:
             return StatTernaryAuditProfile(
-                maxRelErr: 1.0e-11,
-                nearZeroAbsTol: 1.0e-15,
+                maxULP: 4000,
+                nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_reg_incomplete_beta($0, $1, $2) },
                 sampleGenerator: { StatDomainSamplers.regularizedIncompleteBetaSamples(count: $0) },
                 goldenAnchors: [
@@ -184,8 +184,8 @@ extension StatAuditProfiles {
 
         case .betaInvCDF:
             return StatTernaryAuditProfile(
-                maxRelErr: 1.0e-9,
-                nearZeroAbsTol: 1.0e-15,
+                maxULP: 2000,
+                nearZeroAbsTol: 1.0e-300,
                 referenceEvaluator: { stat_mpfr_beta_inv_cdf($0, $1, $2) },
                 sampleGenerator: { StatDomainSamplers.betaInvCDFSamples(count: $0) },
                 goldenAnchors: [
@@ -205,7 +205,7 @@ extension StatAuditProfiles {
 
         case .binomialInvCDF:
             return StatTernaryAuditProfile(
-                maxRelErr: 0.0,
+                maxULP: 0,
                 nearZeroAbsTol: 0.0,
                 isDiscreteExact: true,
                 referenceEvaluator: { stat_mpfr_binomial_inv_cdf($0, $1, $2) },
@@ -226,7 +226,7 @@ extension StatAuditProfiles {
 
         case .negBinomialInvCDF:
             return StatTernaryAuditProfile(
-                maxRelErr: 0.0,
+                maxULP: 0,
                 nearZeroAbsTol: 0.0,
                 isDiscreteExact: true,
                 referenceEvaluator: { stat_mpfr_neg_binomial_inv_cdf($0, $1, $2) },

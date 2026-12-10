@@ -43,7 +43,9 @@ extension SpecialFunctionKernels {
         a: SIMD2<Double>,
         initialActive: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let logGammaA = SIMDMath.lgamma(a)
+        let isSmallA = initialActive .& (a .< 12.0)
+        let logGammaSmall =
+            any(isSmallA) ? SIMDMath.lgamma(a.replacing(with: 1.0, where: .!isSmallA)) : SIMD2<Double>.zero
         let d = 1.0 / (9.0 * a)
         let z = standardNormalInvCDF(u)
         let w = 1.0 - d + z * d.squareRoot()
@@ -52,7 +54,7 @@ extension SpecialFunctionKernels {
         let minPos = SIMD2<Double>(repeating: Double.leastNormalMagnitude)
         let needSubOne = initialActive .& (a .< 1.0)
         if any(needSubOne) {
-            let logGammaAPlus1 = logGammaA + SIMDMath.log(a)
+            let logGammaAPlus1 = logGammaSmall + SIMDMath.log(a)
             let xLt1Raw = SIMDMath.exp((SIMDMath.log(u) + logGammaAPlus1) / a)
             let xLt1 = xLt1Raw.replacing(with: minPos, where: (.!(xLt1Raw .< .infinity)) .| (xLt1Raw .<= 0.0))
             x = x.replacing(with: xLt1, where: needSubOne)
@@ -70,7 +72,7 @@ extension SpecialFunctionKernels {
         for iter in 0..<64 {
             if !any(active) { break }
             let (cdf, front) = gammaCDFAndFrontSIMD2(
-                x: x, shape: a, logGammaA: logGammaA, useUpper: useUpper, active: active)
+                x: x, shape: a, logGammaSmall: logGammaSmall, useUpper: useUpper, active: active)
             let f = (cdf - target).replacing(with: target - cdf, where: useUpper)
             active .&= SIMDMath.abs(f) .> fTol
             if !any(active) { break }
@@ -124,11 +126,19 @@ extension SpecialFunctionKernels {
             let su = u.replacing(with: 0.5, where: .!active0)
             let sa = alpha.replacing(with: 2.0, where: .!active0)
             let sb = beta.replacing(with: 2.0, where: .!active0)
-            let reflect = su .> 0.5
+            let wantUpper = su .> 0.5
+            let checkMid = active0 .& wantUpper .& (sa .< sb)
+            var reflect = wantUpper .& (sa .>= sb)
+            if any(checkMid) {
+                let pHalf = regularizedIncompleteBeta(x: SIMD2<Double>(repeating: 0.5), alpha: sa, beta: sb)
+                let midReflect = checkMid .& (su .> pHalf)
+                reflect .|= midReflect
+            }
             let ru = su.replacing(with: 1.0 - su, where: reflect)
             let ra = sa.replacing(with: sb, where: reflect)
             let rb = sb.replacing(with: sa, where: reflect)
-            let solved = solveBetaInvCDFSIMD2(u: ru, a: ra, b: rb, initialActive: active0)
+            let useUpper = wantUpper .& (.!reflect)
+            let solved = solveBetaInvCDFSIMD2(u: ru, a: ra, b: rb, useUpper: useUpper, initialActive: active0)
             res = res.replacing(with: solved.replacing(with: 1.0 - solved, where: reflect), where: active0)
         }
 
@@ -137,28 +147,68 @@ extension SpecialFunctionKernels {
         return res.replacing(with: .nan, where: .!isValid)
     }
 
+    private static func logBetaSIMD2(a: SIMD2<Double>, b: SIMD2<Double>) -> SIMD2<Double> {
+        let bothSmall = (a .< 12.0) .& (b .< 12.0)
+        let bothLarge = (a .>= 12.0) .& (b .>= 12.0)
+        let oneLarge = (.!bothSmall) .& (.!bothLarge)
+        var res = SIMD2<Double>.zero
+        if any(bothSmall) {
+            let sa = a.replacing(with: 1.0, where: .!bothSmall)
+            let sb = b.replacing(with: 1.0, where: .!bothSmall)
+            let val = SIMDMath.lgamma(sa) + SIMDMath.lgamma(sb) - SIMDMath.lgamma(sa + sb)
+            res = res.replacing(with: val, where: bothSmall)
+        }
+        if any(oneLarge) {
+            let sa = a.replacing(with: 12.0, where: .!oneLarge)
+            let sb = b.replacing(with: 1.0, where: .!oneLarge)
+            let hi = SIMDMath.max(sa, sb)
+            let lo = SIMDMath.min(sa, sb)
+            let r = lo / hi
+            let lgRatio =
+                hi * logRatioMinusOffset(ratio: 1.0 + r, offset: r) - 0.5 * SIMDMath.log1p(r)
+                + lo * SIMDMath.log(hi + lo) + stirlingSeries(hi + lo) - stirlingSeries(hi) - SIMDMath.lgamma(lo)
+            res = res.replacing(with: -lgRatio, where: oneLarge)
+        }
+        if any(bothLarge) {
+            let sa = a.replacing(with: 12.0, where: .!bothLarge)
+            let sb = b.replacing(with: 12.0, where: .!bothLarge)
+            let sum = sa + sb
+            let halfLog = 0.5 * SIMDMath.log((2.0 * Double.pi * sum) / (sa * sb))
+            let mu = sa / sum
+            let oneMinusMu = sb / sum
+            let term =
+                halfLog + (sa - 0.5) * SIMDMath.log(mu) + (sb - 0.5) * SIMDMath.log(oneMinusMu)
+                + stirlingSeries(sa) + stirlingSeries(sb) - stirlingSeries(sum)
+            res = res.replacing(with: term, where: bothLarge)
+        }
+        return res
+    }
+
     private static func solveBetaInvCDFSIMD2(
         u: SIMD2<Double>,
         a: SIMD2<Double>,
         b: SIMD2<Double>,
+        useUpper: SIMDMask<SIMD2<Int64>>,
         initialActive: SIMDMask<SIMD2<Int64>>
     ) -> SIMD2<Double> {
-        let logBeta = SIMDMath.lgamma(a) + SIMDMath.lgamma(b) - SIMDMath.lgamma(a + b)
+        let logBeta = logBetaSIMD2(a: a, b: b)
+        let target = u.replacing(with: 1.0 - u, where: useUpper)
+        let minPos = SIMD2<Double>(repeating: Double.leastNormalMagnitude)
         var x = betaInitialGuessSIMD2(u: u, a: a, b: b, logBeta: logBeta)
+        x = x.replacing(
+            with: SIMDMath.min(SIMDMath.max(x, minPos), SIMD2<Double>(repeating: 0.5 - 1.0e-12)), where: useUpper)
         var active = initialActive .& (.!((a .> 1.0e6) .& (b .> 1.0e6)))
         var lo = SIMD2<Double>.zero
-        var hi = SIMD2<Double>(repeating: 1.0)
+        var hi = SIMD2<Double>(repeating: 1.0).replacing(with: 0.5, where: useUpper)
         var prevSpan = hi - lo
-        let fTol =
-            1.0e-14
-            * SIMDMath.min(
-                SIMD2<Double>(repeating: 1.0), SIMDMath.max(u, SIMD2<Double>(repeating: 1.0e-12)))
-        let minPos = SIMD2<Double>(repeating: Double.leastNormalMagnitude)
+        let fTol = 1.0e-15 * SIMDMath.max(target, SIMD2<Double>(repeating: 1.0e-300))
 
         for iter in 0..<64 {
             if !any(active) { break }
-            let (cdf, front) = betaCDFAndFrontSIMD2(x: x, alpha: a, beta: b, logBeta: logBeta, active: active)
-            let f = cdf - u
+            let (cdf, front) = betaCDFAndFrontSIMD2(
+                x: x, oneMinusX: 1.0 - x, alpha: a, beta: b,
+                logBetaSmall: logBeta, useUpper: useUpper, active: active)
+            let f = (cdf - target).replacing(with: target - cdf, where: useUpper)
             active .&= SIMDMath.abs(f) .> fTol
             if !any(active) { break }
 
@@ -175,8 +225,9 @@ extension SpecialFunctionKernels {
                 prevSpan: prevSpan, iter: iter, active: active
             )
             prevSpan = span
-            active .&= next .!= x
+            let stepDone = SIMDMath.abs(next - x) .<= 1.0e-14 * SIMDMath.max(minPos, x)
             x = x.replacing(with: next, where: active)
+            active .&= .!stepDone
         }
         return x
     }

@@ -39,4 +39,17 @@ struct StatDomainSamplersTests {
             }
         }
     }
+
+    @Test("All 32 derived DistributionAuditKeys are covered, deterministic, and honor sample counts")
+    func verifyDerivedDistributionSamplers() {
+        let keys = DistributionAuditKey.allKeys
+        #expect(keys.count == DistributionID.scalarCorrelatableCases.count * 2)
+        for key in keys {
+            let p = DistributionAuditProfiles.profile(for: key)
+            let s1 = p.sampleGenerator(64)
+            let s2 = p.sampleGenerator(64)
+            #expect(s1.count == 64)
+            #expect(s1.map { $0.args.map(\.bitPattern) } == s2.map { $0.args.map(\.bitPattern) })
+        }
+    }
 }

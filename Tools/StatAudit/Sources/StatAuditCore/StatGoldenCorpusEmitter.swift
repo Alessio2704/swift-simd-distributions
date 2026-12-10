@@ -96,8 +96,8 @@ public enum StatGoldenCorpusEmitter: Sendable {
             }
         }
 
-        let maxRel = scorecard?.contractMaxRelErr ?? 1.0e-11
-        let absTol = scorecard?.nearZeroAbsTol ?? 1.0e-15
+        let maxULP = formatULP(scorecard?.contractMaxULP ?? 0)
+        let absTol = scorecard?.nearZeroAbsTol ?? 1.0e-300
 
         var lines = ["    private static let \(fn.rawValue)GoldenVectors: [\(vecType)] = ["]
         for (idx, pt) in points.enumerated() {
@@ -106,7 +106,7 @@ public enum StatGoldenCorpusEmitter: Sendable {
             case .unary:
                 lines.append(
                     "        UnaryStatGoldenVector(inputBits: \(hex64(pt.inputBits[0])), "
-                        + "expectedBits: \(hex64(pt.expectedBits)), maxRelErr: \(maxRel), "
+                        + "expectedBits: \(hex64(pt.expectedBits)), maxULP: \(maxULP), "
                         + "nearZeroAbsTol: \(absTol), label: \"\(pt.label)\")\(comma)"
                 )
 
@@ -114,20 +114,31 @@ public enum StatGoldenCorpusEmitter: Sendable {
                 lines.append(
                     "        BinaryStatGoldenVector(firstInputBits: \(hex64(pt.inputBits[0])), "
                         + "secondInputBits: \(hex64(pt.inputBits[1])), expectedBits: \(hex64(pt.expectedBits)), "
-                        + "maxRelErr: \(maxRel), nearZeroAbsTol: \(absTol), label: \"\(pt.label)\")\(comma)"
+                        + "maxULP: \(maxULP), nearZeroAbsTol: \(absTol), label: \"\(pt.label)\")\(comma)"
                 )
 
             case .ternary:
                 lines.append(
                     "        TernaryStatGoldenVector(firstInputBits: \(hex64(pt.inputBits[0])), "
                         + "secondInputBits: \(hex64(pt.inputBits[1])), thirdInputBits: \(hex64(pt.inputBits[2])), "
-                        + "expectedBits: \(hex64(pt.expectedBits)), maxRelErr: \(maxRel), "
+                        + "expectedBits: \(hex64(pt.expectedBits)), maxULP: \(maxULP), "
                         + "nearZeroAbsTol: \(absTol), label: \"\(pt.label)\")\(comma)"
                 )
             }
         }
         lines.append("    ]")
         return lines
+    }
+
+    private static func formatULP(_ value: UInt64) -> String {
+        guard value >= 10_000 else { return "\(value)" }
+        let digits = Array(String(value).reversed())
+        var out: [Character] = []
+        for (idx, ch) in digits.enumerated() {
+            if idx > 0, idx.isMultiple(of: 3) { out.append("_") }
+            out.append(ch)
+        }
+        return String(out.reversed())
     }
 
     public static func hex64(_ value: UInt64) -> String {

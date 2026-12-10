@@ -138,6 +138,7 @@ extension DistributionRecipes {
         for w in weights.dropFirst() { total = B.add(total, w) }
         var valid = B.and(isFinitePositive(total, using: B.self), B.equal(x, x))
         for w in weights { valid = B.and(valid, isFiniteNonNegative(w, using: B.self)) }
+        for v in values { valid = B.and(valid, B.isFinite(v)) }
 
         var acc = B.constant(0.0)
         for idx in weights.indices {
@@ -259,7 +260,7 @@ extension DistributionRecipes {
             precondition(pVal.isFinite && pVal > 0.0 && pVal <= 1.0, "Geometric requires finite probability in (0, 1]")
             if pVal == 1.0 { return B.constant(0.0) }
             let u = clampOpenUnit(drawUniform(), using: B.self)
-            return B.floor(B.div(B.log(B.sub(B.constant(1.0), u)), B.log(B.sub(B.constant(1.0), probability))))
+            return B.floor(B.div(B.log1p(B.neg(u)), B.log1p(B.neg(probability))))
         }
         let u = clampOpenUnit(drawUniform(), using: B.self)
         let valid = B.and(B.greaterThan(probability, B.constant(0.0)), B.lessThanOrEqual(probability, B.constant(1.0)))
@@ -268,7 +269,7 @@ extension DistributionRecipes {
             then: probability,
             else: B.constant(0.5)
         )
-        let sampled = B.floor(B.div(B.log(B.sub(B.constant(1.0), u)), B.log(B.sub(B.constant(1.0), safeP))))
+        let sampled = B.floor(B.div(B.log1p(B.neg(u)), B.log1p(B.neg(safeP))))
         return B.select(
             valid,
             then: B.select(B.equal(probability, B.constant(1.0)), then: B.constant(0.0), else: sampled),
@@ -289,10 +290,7 @@ extension DistributionRecipes {
         let nonNeg = B.greaterThanOrEqual(x, B.constant(0.0))
         let k = B.select(nonNeg, then: B.floor(x), else: B.constant(0.0))
         let safeP = B.select(B.lessThan(probability, B.constant(1.0)), then: probability, else: B.constant(0.5))
-        let cont = B.sub(
-            B.constant(1.0),
-            B.exp(B.mul(B.add(k, B.constant(1.0)), B.log(B.sub(B.constant(1.0), safeP))))
-        )
+        let cont = B.neg(B.expm1(B.mul(B.add(k, B.constant(1.0)), B.log1p(B.neg(safeP)))))
         let posRes = B.select(B.equal(probability, B.constant(1.0)), then: B.constant(1.0), else: cont)
         return B.select(valid, then: B.select(nonNeg, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
     }
@@ -333,11 +331,13 @@ extension DistributionRecipes {
     ) -> B.Value {
         let valid = B.and(isFiniteNonNegative(rate, using: B.self), B.equal(x, x))
         let nonNeg = B.greaterThanOrEqual(x, B.constant(0.0))
-        let k = B.select(nonNeg, then: B.floor(x), else: B.constant(0.0))
+        let isPosInf = B.and(nonNeg, B.not(B.isFinite(x)))
+        let k = B.select(B.and(nonNeg, B.isFinite(x)), then: B.floor(x), else: B.constant(0.0))
         let safeRate = B.select(valid, then: rate, else: B.constant(1.0))
-        let q = B.sub(B.constant(1.0), B.regularizedLowerGamma(x: safeRate, shape: B.add(k, B.constant(1.0))))
+        let q = B.regularizedUpperGamma(x: safeRate, shape: B.add(k, B.constant(1.0)))
         let posRes = B.select(B.equal(rate, B.constant(0.0)), then: B.constant(1.0), else: q)
-        return B.select(valid, then: B.select(nonNeg, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
+        let withInf = B.select(isPosInf, then: B.constant(1.0), else: posRes)
+        return B.select(valid, then: B.select(nonNeg, then: withInf, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
     @inline(__always) @inlinable
@@ -404,12 +404,14 @@ extension DistributionRecipes {
             B.and(B.greaterThan(probability, B.constant(0.0)), B.lessThanOrEqual(probability, B.constant(1.0)))
         )
         let nonNeg = B.greaterThanOrEqual(x, B.constant(0.0))
-        let k = B.select(nonNeg, then: B.floor(x), else: B.constant(0.0))
+        let isPosInf = B.and(nonNeg, B.not(B.isFinite(x)))
+        let k = B.select(B.and(nonNeg, B.isFinite(x)), then: B.floor(x), else: B.constant(0.0))
         let safeR = B.select(valid, then: successes, else: B.constant(1.0))
         let safeP = B.select(valid, then: probability, else: B.constant(0.5))
         let betaCDF = B.regularizedIncompleteBeta(x: safeP, alpha: safeR, beta: B.add(k, B.constant(1.0)))
         let posRes = B.select(B.equal(probability, B.constant(1.0)), then: B.constant(1.0), else: betaCDF)
-        return B.select(valid, then: B.select(nonNeg, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
+        let withInf = B.select(isPosInf, then: B.constant(1.0), else: posRes)
+        return B.select(valid, then: B.select(nonNeg, then: withInf, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
     @inline(__always) @inlinable
