@@ -43,7 +43,6 @@ private indirect enum ASTMask: Sendable {
     case equal(ASTExpr, ASTExpr)
     case isFinite(ASTExpr)
     case and(Self, Self)
-    case or(Self, Self)
     case not(Self)
 }
 
@@ -94,7 +93,6 @@ private struct FoldingBackend: DistributionBackend {
     static func equal(_ lhs: Value, _ rhs: Value) -> Mask { SymbolicMask(mask: .equal(lhs.expr, rhs.expr)) }
     static func isFinite(_ x: Value) -> Mask { SymbolicMask(mask: .isFinite(x.expr)) }
     static func and(_ lhs: Mask, _ rhs: Mask) -> Mask { SymbolicMask(mask: .and(lhs.mask, rhs.mask)) }
-    static func or(_ lhs: Mask, _ rhs: Mask) -> Mask { SymbolicMask(mask: .or(lhs.mask, rhs.mask)) }
     static func not(_ mask: Mask) -> Mask { SymbolicMask(mask: .not(mask.mask)) }
     static func select(_ mask: Mask, then thenValue: Value, else elseValue: Value) -> Value {
         SymbolicValue(expr: .select(mask.mask, thenValue.expr, elseValue.expr))
@@ -189,7 +187,6 @@ private struct DynamicSymbolicBackend: DistributionBackend {
     static func equal(_ lhs: Value, _ rhs: Value) -> Mask { FoldingBackend.equal(lhs, rhs) }
     static func isFinite(_ x: Value) -> Mask { FoldingBackend.isFinite(x) }
     static func and(_ lhs: Mask, _ rhs: Mask) -> Mask { FoldingBackend.and(lhs, rhs) }
-    static func or(_ lhs: Mask, _ rhs: Mask) -> Mask { FoldingBackend.or(lhs, rhs) }
     static func not(_ mask: Mask) -> Mask { FoldingBackend.not(mask) }
     static func select(_ mask: Mask, then thenValue: Value, else elseValue: Value) -> Value {
         FoldingBackend.select(mask, then: thenValue, else: elseValue)
@@ -447,10 +444,6 @@ private enum ASTInterpreter {
 
         case let .and(a, b):
             SIMDDistributionBackend<SIMD8<Double>>.and(
-                evalMask(a, using: &backend, cache: &cache), evalMask(b, using: &backend, cache: &cache))
-
-        case let .or(a, b):
-            SIMDDistributionBackend<SIMD8<Double>>.or(
                 evalMask(a, using: &backend, cache: &cache), evalMask(b, using: &backend, cache: &cache))
 
         case let .not(m): SIMDDistributionBackend<SIMD8<Double>>.not(evalMask(m, using: &backend, cache: &cache))

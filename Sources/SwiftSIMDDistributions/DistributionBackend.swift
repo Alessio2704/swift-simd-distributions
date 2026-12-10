@@ -36,7 +36,6 @@ public protocol DistributionBackend {
     static func equal(_ lhs: Value, _ rhs: Value) -> Mask
     static func isFinite(_ x: Value) -> Mask
     static func and(_ lhs: Mask, _ rhs: Mask) -> Mask
-    static func or(_ lhs: Mask, _ rhs: Mask) -> Mask
     static func not(_ mask: Mask) -> Mask
     static func select(_ mask: Mask, then thenValue: Value, else elseValue: Value) -> Value
 
@@ -341,7 +340,6 @@ package struct SIMDDistributionBackend<V: SIMDFloat64Lane>: DistributionBackend,
         (x .< V(repeating: .infinity)) .& (x .> V(repeating: -.infinity))
     }
     @inline(__always) package static func and(_ lhs: Mask, _ rhs: Mask) -> Mask { lhs .& rhs }
-    @inline(__always) package static func or(_ lhs: Mask, _ rhs: Mask) -> Mask { lhs .| rhs }
     @inline(__always) package static func not(_ mask: Mask) -> Mask { .!mask }
     @inline(__always) package static func select(_ mask: Mask, then thenValue: V, else elseValue: V) -> V {
         elseValue.replacing(with: thenValue, where: mask)
