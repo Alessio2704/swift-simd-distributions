@@ -36,7 +36,7 @@ extension DistributionRecipes {
     }
 
     @inlinable
-    public static func uniformFromUniform<B: DistributionBackend>(
+    static func uniformFromUniform<B: DistributionBackend>(
         min: B.Value,
         max: B.Value,
         drawUniform: () -> B.Value,
@@ -168,7 +168,7 @@ extension DistributionRecipes {
     }
 
     @inlinable
-    public static func triangularFromUniform<B: DistributionBackend>(
+    static func triangularFromUniform<B: DistributionBackend>(
         min: B.Value,
         mode: B.Value,
         max: B.Value,
@@ -639,7 +639,7 @@ extension DistributionRecipes {
     }
 
     @inlinable
-    public static func exponentialFromUniform<B: DistributionBackend>(
+    static func exponentialFromUniform<B: DistributionBackend>(
         rate: B.Value,
         drawUniform: () -> B.Value,
         using _: B.Type

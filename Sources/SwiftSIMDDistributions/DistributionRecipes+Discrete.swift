@@ -80,7 +80,7 @@ extension DistributionRecipes {
     }
 
     @inlinable
-    public static func categoricalFromUniform<B: DistributionBackend>(
+    static func categoricalFromUniform<B: DistributionBackend>(
         weights: [B.Value],
         values: [B.Value],
         drawUniform: () -> B.Value,
@@ -186,7 +186,7 @@ extension DistributionRecipes {
     }
 
     @inlinable
-    public static func discreteUniformFromUniform<B: DistributionBackend>(
+    static func discreteUniformFromUniform<B: DistributionBackend>(
         min: B.Value,
         max: B.Value,
         drawUniform: () -> B.Value,
@@ -264,7 +264,7 @@ extension DistributionRecipes {
     }
 
     @inlinable
-    public static func geometricFromUniform<B: DistributionBackend>(
+    static func geometricFromUniform<B: DistributionBackend>(
         probability: B.Value,
         drawUniform: () -> B.Value,
         using _: B.Type
