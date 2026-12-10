@@ -1,141 +1,117 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("PRNG Integrity Tests")
+@Suite("PRNG Reference Conformance & Dual-Stream Tests")
 struct PRNGTests {
-    @Test("Xoshiro256StarStar and DualXoshiro256StarStar same-seed determinism")
-    func verifyDeterminism() {
-        var r1 = Xoshiro256StarStar(seed: 12_345)
-        var r2 = Xoshiro256StarStar(seed: 12_345)
-        for _ in 0..<1000 {
-            #expect(r1.nextUInt64() == r2.nextUInt64())
+    @Test("Xoshiro256StarStar matches Vigna splitmix64 + xoshiro256** C reference bit-for-bit")
+    func verifyVignaReferenceKATs() {
+        let seedKATs: [(seed: UInt64, first4: [UInt64], call1000: UInt64)] = [
+            (
+                seed: 0,
+                first4: [
+                    0x99EC_5F36_CB75_F2B4,
+                    0xBF6E_1F78_4956_452A,
+                    0x1A5F_849D_4933_E6E0,
+                    0x6AA5_94F1_262D_2D2C
+                ],
+                call1000: 0x7AAC_8C48_3A2E_DD2F
+            ),
+            (
+                seed: 1,
+                first4: [
+                    0xB3F2_AF6D_0FC7_10C5,
+                    0x853B_5596_4736_4CEA,
+                    0x92F8_9756_082A_4514,
+                    0x642E_1C7B_C266_A3A7
+                ],
+                call1000: 0xB851_7C33_C344_D153
+            ),
+            (
+                seed: 0xDEAD_BEEF_CAFE_BABE,
+                first4: [
+                    0x2299_B342_1AA7_8B66,
+                    0x9AF6_5504_83E0_2887,
+                    0xDA05_9CB5_EEC5_C979,
+                    0xCF86_BD29_360F_FF98
+                ],
+                call1000: 0x228E_76AA_54DA_DA68
+            )
+        ]
+
+        for entry in seedKATs {
+            var rng = Xoshiro256StarStar(seed: entry.seed)
+            for (idx, expected) in entry.first4.enumerated() {
+                #expect(
+                    rng.nextUInt64() == expected,
+                    "Mismatch for seed \(entry.seed) at call \(idx + 1)")
+            }
+            for _ in 5..<1000 { _ = rng.nextUInt64() }
+            #expect(rng.nextUInt64() == entry.call1000, "Mismatch for seed \(entry.seed) at call 1000")
         }
 
-        var d1 = DualXoshiro256StarStar(seed: 98_765)
-        var d2 = DualXoshiro256StarStar(seed: 98_765)
-        for _ in 0..<250 {
-            #expect(d1.nextUniform01() == d2.nextUniform01())
-            #expect(d1.nextUniformSIMD2() == d2.nextUniformSIMD2())
-            #expect(d1.nextUniformSIMD4() == d2.nextUniformSIMD4())
-            #expect(d1.nextUniformSIMD8() == d2.nextUniformSIMD8())
+        let expectedDoubleBits: [UInt64] = [
+            0x3FB5_780B_2E0C_2EC0,
+            0x3FD8_4136_619B_444E,
+            0x3FE5_C2EA_6647_3C93,
+            0x3FED_9715_A8E0_766C
+        ]
+        var dblRng = Xoshiro256StarStar(seed: 42)
+        for expectedBits in expectedDoubleBits {
+            let u = dblRng.nextUniform01()
+            #expect(u >= 0.0 && u < 1.0 && u.bitPattern == expectedBits)
         }
     }
 
-    @Test("Seed 0 expands via SplitMix64 into a non-degenerate uniform stream")
-    func verifyZeroSeedExpansion() {
-        var zeroRng = Xoshiro256StarStar(seed: 0)
-        var sum = 0.0
-        var sumSq = 0.0
-        let count = 20_000
-        for _ in 0..<count {
-            let u = zeroRng.nextUniform01()
-            #expect(u >= 0.0 && u < 1.0 && u.isFinite)
-            sum += u
-            sumSq += u * u
-        }
-        let mean = sum / Double(count)
-        let stdDev = (sumSq / Double(count) - mean * mean).squareRoot()
-        #expect(Swift.abs(mean - 0.5) < 0.01)
-        #expect(Swift.abs(stdDev - (1.0 / 12.0.squareRoot())) < 0.01)
+    @Test("Xoshiro256StarStar jump() and longJump() match Vigna C reference bit-for-bit")
+    func verifyVignaJumpAndLongJumpKATs() {
+        var jRng = Xoshiro256StarStar(seed: 0xDEAD_BEEF_CAFE_BABE)
+        jRng.jump()
+        #expect(jRng.nextUInt64() == 0xA053_6E52_179F_5585)
+        #expect(jRng.nextUInt64() == 0xAA5D_CBD7_8A31_63AF)
+        #expect(jRng.nextUInt64() == 0xF4F6_9095_8E94_2D02)
+        jRng.jump()
+        #expect(jRng.nextUInt64() == 0xF6C1_1C49_6294_F89A)
+        #expect(jRng.nextUInt64() == 0xA9EA_0683_C2CA_24AE)
+
+        var ljRng = Xoshiro256StarStar(seed: 0xDEAD_BEEF_CAFE_BABE)
+        ljRng.longJump()
+        #expect(ljRng.nextUInt64() == 0xB2D3_87E5_507F_30FB)
+        #expect(ljRng.nextUInt64() == 0x1041_E554_4B54_D988)
+        #expect(ljRng.nextUInt64() == 0x1C46_A4AF_5C7F_D00E)
+        ljRng.longJump()
+        #expect(ljRng.nextUInt64() == 0xD542_C2CE_AF59_AE67)
+        #expect(ljRng.nextUInt64() == 0x0AA6_589A_71E1_91FE)
     }
 
-    @Test("jump() and longJump() produce disjoint, uncorrelated streams and DualXoshiro matches manual jump")
-    func verifyJumpsAndStreamIndependence() {
+    @Test("DualXoshiro256StarStar pairs jumped streams and interleaves SIMD2/4/8 lanes bit-for-bit")
+    func verifyDualStreamPairingAndInterleaving() {
         let seed: UInt64 = 0xDEAD_BEEF_CAFE_BABE
         var dualAuto = DualXoshiro256StarStar(seed: seed)
-        let s0 = Xoshiro256StarStar(seed: seed)
+        var s0 = Xoshiro256StarStar(seed: seed)
         var s1 = s0
         s1.jump()
         var dualManual = DualXoshiro256StarStar(rng0: s0, rng1: s1)
 
-        for _ in 0..<100 {
-            #expect(dualAuto.nextUniformSIMD2() == dualManual.nextUniformSIMD2())
-        }
+        var scalarDual = dualAuto
+        #expect(scalarDual.nextUniform01() == dualManual.rng0.nextUniform01())
+
+        let v2 = dualAuto.nextUniformSIMD2()
+        #expect(v2 == SIMD2(s0.nextUniform01(), s1.nextUniform01()))
+
+        let v4 = dualAuto.nextUniformSIMD4()
+        #expect(v4 == SIMD4(s0.nextUniform01(), s1.nextUniform01(), s0.nextUniform01(), s1.nextUniform01()))
+
+        let v8 = dualAuto.nextUniformSIMD8()
+        #expect(
+            v8
+                == SIMD8(
+                    s0.nextUniform01(), s1.nextUniform01(), s0.nextUniform01(), s1.nextUniform01(),
+                    s0.nextUniform01(), s1.nextUniform01(), s0.nextUniform01(), s1.nextUniform01()
+                ))
+
         dualAuto.jump()
-        dualManual.jump()
-        for _ in 0..<100 {
-            #expect(dualAuto.nextUniformSIMD4() == dualManual.nextUniformSIMD4())
-        }
-
-        var base = Xoshiro256StarStar(seed: 42)
-        var jumped = base
-        jumped.jump()
-        var longJumped = base
-        longJumped.longJump()
-
-        var seen = Set<UInt64>()
-        seen.reserveCapacity(30_000)
-        for _ in 0..<10_000 {
-            #expect(seen.insert(base.nextUInt64()).inserted)
-            #expect(seen.insert(jumped.nextUInt64()).inserted)
-            #expect(seen.insert(longJumped.nextUInt64()).inserted)
-        }
-
-        var uBase: [Double] = []
-        var uJump: [Double] = []
-        var uLong: [Double] = []
-        uBase.reserveCapacity(40_000)
-        uJump.reserveCapacity(40_000)
-        uLong.reserveCapacity(40_000)
-        for _ in 0..<40_000 {
-            uBase.append(base.nextUniform01())
-            uJump.append(jumped.nextUniform01())
-            uLong.append(longJumped.nextUniform01())
-        }
-        #expect(Swift.abs(StatisticalHelpers.pearsonCorrelation(uBase, uJump)) < 0.02)
-        #expect(Swift.abs(StatisticalHelpers.pearsonCorrelation(uBase, uLong)) < 0.02)
-        #expect(Swift.abs(StatisticalHelpers.pearsonCorrelation(uJump, uLong)) < 0.02)
-    }
-
-    @Test("Uniform bit balance, lag-1 independence, and 10-bin Chi-squared uniformity")
-    func verifyBitBalanceAndUniformity() {
-        var rng = Xoshiro256StarStar(seed: 0x1357_9BDF_2468_ACE0)
-        var bitCounts = [Int](repeating: 0, count: 64)
-        var bins = [Int](repeating: 0, count: 10)
-        let n = 100_000
-        var prev = rng.nextUniform01()
-        var xs: [Double] = []
-        var ys: [Double] = []
-        xs.reserveCapacity(n)
-        ys.reserveCapacity(n)
-
-        for _ in 0..<n {
-            let w = rng.nextUInt64()
-            for b in 0..<64 where (w & (UInt64(1) << b)) != 0 {
-                bitCounts[b] += 1
-            }
-            let u = Double(w >> 11) * 0x1.0p-53
-            #expect(u >= 0.0 && u < 1.0)
-            bins[min(Int(u * 10.0), 9)] += 1
-            xs.append(prev)
-            ys.append(u)
-            prev = u
-        }
-
-        for b in 0..<64 {
-            let freq = Double(bitCounts[b]) / Double(n)
-            #expect(Swift.abs(freq - 0.5) < 0.015, "Bit \(b) imbalance: \(freq)")
-        }
-        let expected = Double(n) / 10.0
-        let chi2 = bins.reduce(0.0) { acc, obs in
-            let d = Double(obs) - expected
-            return acc + (d * d) / expected
-        }
-        #expect(chi2 < 28.0, "10-bin uniformity Chi2 too high: \(chi2)")
-        #expect(Swift.abs(StatisticalHelpers.pearsonCorrelation(xs, ys)) < 0.015)
-
-        var dual = DualXoshiro256StarStar(seed: 0x2468_ACE0_1357_9BDF)
-        var evenLanes: [Double] = []
-        var oddLanes: [Double] = []
-        evenLanes.reserveCapacity(40_000)
-        oddLanes.reserveCapacity(40_000)
-        for _ in 0..<10_000 {
-            let v = dual.nextUniformSIMD8()
-            for pair in 0..<4 {
-                evenLanes.append(v[pair * 2])
-                oddLanes.append(v[pair * 2 + 1])
-            }
-        }
-        #expect(Swift.abs(StatisticalHelpers.pearsonCorrelation(evenLanes, oddLanes)) < 0.015)
+        s0.jump()
+        s1.jump()
+        #expect(dualAuto.nextUniformSIMD2() == SIMD2(s0.nextUniform01(), s1.nextUniform01()))
     }
 }
