@@ -341,7 +341,7 @@ package struct SIMDDistributionBackend<V: SIMDFloat64Lane>: DistributionBackend,
     @inline(__always) package static func greaterThanOrEqual(_ lhs: V, _ rhs: V) -> Mask { lhs .>= rhs }
     @inline(__always) package static func equal(_ lhs: V, _ rhs: V) -> Mask { lhs .== rhs }
     @inline(__always) package static func isFinite(_ x: V) -> Mask {
-        (x .< V(repeating: .infinity)) .& (x .> V(repeating: -.infinity))
+        (x - x) .== V.zero
     }
     @inline(__always) package static func and(_ lhs: Mask, _ rhs: Mask) -> Mask { lhs .& rhs }
     @inline(__always) package static func not(_ mask: Mask) -> Mask { .!mask }

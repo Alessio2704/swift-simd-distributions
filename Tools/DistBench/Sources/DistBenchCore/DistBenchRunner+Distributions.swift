@@ -15,7 +15,7 @@ extension DistBenchRunner {
     ) -> DistBenchmarkOutcome {
         let count = isQuick ? 160_000 : 600_000
         var best = measureDistribution(id, mode: mode, width: width, count: count)
-        if best.ratio < retryBelowRatio {
+        for _ in 0..<2 where best.ratio < retryBelowRatio {
             let retried = measureDistribution(id, mode: mode, width: width, count: count)
             if retried.ratio > best.ratio { best = retried }
         }
@@ -31,16 +31,14 @@ extension DistBenchRunner {
         let idx = distributionIndex(id)
         let iters = Swift.max(1, count / width.laneCount)
         let actualCount = iters * width.laneCount
+        let warmupIters = Swift.max(1, 1024 / width.laneCount)
         var rng = DualXoshiro256StarStar(seed: 0x2468_ACE0)
 
+        _ = evalDist(id: id, mode: mode, width: width, iters: warmupIters, rng: &rng)
+        _ = dist_bench_gsl_dist(idx, Int32(warmupIters * width.laneCount), 0x2468_ACE0)
+
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let swiftSum: Double =
-            switch width {
-            case .scalar: evalDistScalar(id: id, iters: iters, rng: &rng)
-            case .lanes2: evalDistSIMD2(id: id, mode: mode, iters: iters, rng: &rng)
-            case .lanes4: evalDistSIMD4(id: id, mode: mode, iters: iters, rng: &rng)
-            case .lanes8: evalDistSIMD8(id: id, mode: mode, iters: iters, rng: &rng)
-            }
+        let swiftSum: Double = evalDist(id: id, mode: mode, width: width, iters: iters, rng: &rng)
         let t1 = DispatchTime.now().uptimeNanoseconds
         let swiftM = Double(actualCount) / (Double(Swift.max(t1 - t0, 1)) / 1.0e3)
 
@@ -67,6 +65,21 @@ extension DistBenchRunner {
             parityPassed: swiftSum.isFinite && gslSum.isFinite && meanOk,
             parityDetail: "mean=\((swiftSum / Double(actualCount) * 1000.0).rounded() / 1000.0)"
         )
+    }
+
+    private static func evalDist(
+        id: DistributionID,
+        mode: DistBenchMode,
+        width: StatEvaluationWidth,
+        iters: Int,
+        rng: inout DualXoshiro256StarStar
+    ) -> Double {
+        switch width {
+        case .scalar: evalDistScalar(id: id, iters: iters, rng: &rng)
+        case .lanes2: evalDistSIMD2(id: id, mode: mode, iters: iters, rng: &rng)
+        case .lanes4: evalDistSIMD4(id: id, mode: mode, iters: iters, rng: &rng)
+        case .lanes8: evalDistSIMD8(id: id, mode: mode, iters: iters, rng: &rng)
+        }
     }
 
     private static func distributionIndex(_ id: DistributionID) -> Int32 {

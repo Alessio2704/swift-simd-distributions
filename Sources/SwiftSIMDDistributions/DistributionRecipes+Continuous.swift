@@ -185,13 +185,15 @@ extension DistributionRecipes {
             precondition(lo <= md && md <= hi, "Triangular requires min <= mode <= max")
             if lo == hi { return min }
             let range = B.sub(max, min)
-            let leftScale = B.mul(range, B.sub(mode, min))
-            let rightScale = B.mul(range, B.sub(max, mode))
-            let f = B.div(B.sub(mode, min), range)
+            let leftSpan = B.sub(mode, min)
+            let rightSpan = B.sub(max, mode)
+            let f = B.div(leftSpan, range)
             let u = drawUniform()
-            let left = B.add(min, B.sqrt(B.max(B.mul(u, leftScale), B.constant(0.0))))
-            let right = B.sub(max, B.sqrt(B.max(B.mul(B.sub(B.constant(1.0), u), rightScale), B.constant(0.0))))
-            return B.select(B.lessThan(u, f), then: left, else: right)
+            let isLeft = B.lessThan(u, f)
+            let span = B.select(isLeft, then: leftSpan, else: rightSpan)
+            let prob = B.select(isLeft, then: u, else: B.sub(B.constant(1.0), u))
+            let offset = B.sqrt(B.max(B.mul(prob, B.mul(range, span)), B.constant(0.0)))
+            return B.select(isLeft, then: B.add(min, offset), else: B.sub(max, offset))
         }
 
         let finiteParams = B.and(B.isFinite(min), B.and(B.isFinite(mode), B.isFinite(max)))
@@ -199,14 +201,16 @@ extension DistributionRecipes {
         let nonDegenerate = B.greaterThan(max, min)
         let safeCond = B.and(valid, nonDegenerate)
         let safeRange = B.select(safeCond, then: B.sub(max, min), else: B.constant(1.0))
-        let safeLeft = B.select(safeCond, then: B.mul(safeRange, B.sub(mode, min)), else: B.constant(1.0))
-        let safeRight = B.select(safeCond, then: B.mul(safeRange, B.sub(max, mode)), else: B.constant(1.0))
-        let f = B.select(safeCond, then: B.div(B.sub(mode, min), safeRange), else: B.constant(0.5))
+        let leftSpan = B.sub(mode, min)
+        let rightSpan = B.sub(max, mode)
+        let f = B.select(safeCond, then: B.div(leftSpan, safeRange), else: B.constant(0.5))
 
         let u = drawUniform()
-        let left = B.add(min, B.sqrt(B.max(B.mul(u, safeLeft), B.constant(0.0))))
-        let right = B.sub(max, B.sqrt(B.max(B.mul(B.sub(B.constant(1.0), u), safeRight), B.constant(0.0))))
-        let sampled = B.select(B.lessThan(u, f), then: left, else: right)
+        let isLeft = B.lessThan(u, f)
+        let span = B.select(safeCond, then: B.select(isLeft, then: leftSpan, else: rightSpan), else: B.constant(1.0))
+        let prob = B.select(isLeft, then: u, else: B.sub(B.constant(1.0), u))
+        let offset = B.sqrt(B.max(B.mul(prob, B.mul(safeRange, span)), B.constant(0.0)))
+        let sampled = B.select(isLeft, then: B.add(min, offset), else: B.sub(max, offset))
         return B.select(valid, then: B.select(nonDegenerate, then: sampled, else: min), else: B.constant(.nan))
     }
 
@@ -700,19 +704,23 @@ extension DistributionRecipes {
         for alpha in alphas.dropFirst() {
             validCond = B.and(validCond, isFinitePositive(alpha, using: B.self))
         }
-        let gammas: [B.Value] = alphas.map { alpha in
+        var gammas: [B.Value] = []
+        gammas.reserveCapacity(alphas.count)
+        for alpha in alphas {
             let safeAlpha =
                 B.constantValue(of: alpha) != nil
                 ? alpha : B.select(validCond, then: alpha, else: B.constant(1.0))
-            return backend.drawStandardGamma(shape: safeAlpha)
+            gammas.append(backend.drawStandardGamma(shape: safeAlpha))
         }
         var total = gammas[0]
-        for g in gammas.dropFirst() {
-            total = B.add(total, g)
+        for i in 1..<gammas.count {
+            total = B.add(total, gammas[i])
         }
-        return gammas.map { g in
-            let ratio = B.div(g, total)
-            return allConstant ? ratio : B.select(validCond, then: ratio, else: B.constant(.nan))
+        let invTotal = B.div(B.constant(1.0), total)
+        for i in gammas.indices {
+            let ratio = B.mul(gammas[i], invTotal)
+            gammas[i] = allConstant ? ratio : B.select(validCond, then: ratio, else: B.constant(.nan))
         }
+        return gammas
     }
 }

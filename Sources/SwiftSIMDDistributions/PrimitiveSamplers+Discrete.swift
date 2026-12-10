@@ -37,27 +37,41 @@ extension SIMDDistributions {
     }
 
     /// Generates 2 independent `Poisson(rate[lane])` variates for per-lane `rate`.
+    @inline(__always)
     public static func poisson(
         rate: SIMD2<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD2<Double> {
-        PoissonSamplerKernel.nextDynamicSIMD2(rate: rate, rng: &rng)
+        if rate[0] == rate[1] {
+            return PoissonSamplerKernel.nextConstSIMD2(rate: rate[0], rng: &rng)
+        }
+        return PoissonSamplerKernel.nextDynamicSIMD2(rate: rate, rng: &rng)
     }
 
     /// Generates 4 independent `Poisson(rate[lane])` variates for per-lane `rate`.
+    @inline(__always)
     public static func poisson(
         rate: SIMD4<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD4<Double> {
-        PoissonSamplerKernel.nextDynamicSIMD4(rate: rate, rng: &rng)
+        if all(rate .== SIMD4<Double>(repeating: rate[0])) {
+            return PoissonSamplerKernel.nextConstSIMD4(rate: rate[0], rng: &rng)
+        }
+        return PoissonSamplerKernel.nextDynamicSIMD4(rate: rate, rng: &rng)
     }
 
     /// Generates 8 independent `Poisson(rate[lane])` variates for per-lane `rate`.
+    @inline(__always)
     public static func poisson(
         rate: SIMD8<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD8<Double> {
-        PoissonSamplerKernel.nextDynamicSIMD8(rate: rate, rng: &rng)
+        if all(rate.lowHalf .== SIMD4<Double>(repeating: rate[0])),
+            all(rate.highHalf .== SIMD4<Double>(repeating: rate[0]))
+        {
+            return PoissonSamplerKernel.nextConstSIMD8(rate: rate[0], rng: &rng)
+        }
+        return PoissonSamplerKernel.nextDynamicSIMD8(rate: rate, rng: &rng)
     }
 
     /// Generates a `Binomial(trials, probability)` variate.
@@ -98,30 +112,48 @@ extension SIMDDistributions {
     }
 
     /// Generates 2 independent `Binomial(trials[lane], probability[lane])` variates.
+    @inline(__always)
     public static func binomial(
         trials: SIMD2<Double>,
         probability: SIMD2<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD2<Double> {
-        BinomialSamplerKernel.nextDynamicSIMD2(trials: trials, probability: probability, rng: &rng)
+        if trials[0] == trials[1], probability[0] == probability[1] {
+            return BinomialSamplerKernel.nextConstSIMD2(trials: trials[0], probability: probability[0], rng: &rng)
+        }
+        return BinomialSamplerKernel.nextDynamicSIMD2(trials: trials, probability: probability, rng: &rng)
     }
 
     /// Generates 4 independent `Binomial(trials[lane], probability[lane])` variates.
+    @inline(__always)
     public static func binomial(
         trials: SIMD4<Double>,
         probability: SIMD4<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD4<Double> {
-        BinomialSamplerKernel.nextDynamicSIMD4(trials: trials, probability: probability, rng: &rng)
+        let t0 = SIMD4<Double>(repeating: trials[0])
+        let p0 = SIMD4<Double>(repeating: probability[0])
+        if all(trials .== t0), all(probability .== p0) {
+            return BinomialSamplerKernel.nextConstSIMD4(trials: trials[0], probability: probability[0], rng: &rng)
+        }
+        return BinomialSamplerKernel.nextDynamicSIMD4(trials: trials, probability: probability, rng: &rng)
     }
 
     /// Generates 8 independent `Binomial(trials[lane], probability[lane])` variates.
+    @inline(__always)
     public static func binomial(
         trials: SIMD8<Double>,
         probability: SIMD8<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD8<Double> {
-        BinomialSamplerKernel.nextDynamicSIMD8(trials: trials, probability: probability, rng: &rng)
+        let t0 = SIMD4<Double>(repeating: trials[0])
+        let p0 = SIMD4<Double>(repeating: probability[0])
+        if all(trials.lowHalf .== t0), all(trials.highHalf .== t0),
+            all(probability.lowHalf .== p0), all(probability.highHalf .== p0)
+        {
+            return BinomialSamplerKernel.nextConstSIMD8(trials: trials[0], probability: probability[0], rng: &rng)
+        }
+        return BinomialSamplerKernel.nextDynamicSIMD8(trials: trials, probability: probability, rng: &rng)
     }
 }
 

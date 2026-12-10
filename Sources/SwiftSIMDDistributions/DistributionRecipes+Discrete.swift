@@ -110,26 +110,12 @@ extension DistributionRecipes {
 
         let u = drawUniform()
         let target = B.mul(u, total)
-        var cdfs: [B.Value] = []
-        cdfs.reserveCapacity(weights.count)
+        var chosen = values[0]
         var running = weights[0]
-        cdfs.append(running)
-        for w in weights.dropFirst() {
-            running = B.add(running, w)
-            cdfs.append(running)
+        for i in 1..<weights.count {
+            chosen = B.select(B.greaterThanOrEqual(target, running), then: values[i], else: chosen)
+            running = B.add(running, weights[i])
         }
-
-        func selectCategory(_ lo: Int, _ hi: Int) -> B.Value {
-            if lo == hi { return values[lo] }
-            let mid = (lo + hi) / 2
-            return B.select(
-                B.lessThan(target, cdfs[mid]),
-                then: selectCategory(lo, mid),
-                else: selectCategory(mid + 1, hi)
-            )
-        }
-
-        let chosen = selectCategory(0, values.count - 1)
         if totalConst != nil { return chosen }
 
         var valid = isFinitePositive(total, using: B.self)

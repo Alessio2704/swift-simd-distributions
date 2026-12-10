@@ -61,27 +61,41 @@ extension SIMDDistributions {
     }
 
     /// Generates 2 independent `Gamma(shape[lane], rate = 1)` variates for per-lane `shape`.
+    @inline(__always)
     public static func standardGamma(
         shape: SIMD2<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD2<Double> {
-        GammaSamplerKernel.nextDynamicSIMD2(shape: shape, rng: &rng)
+        if shape[0] == shape[1] {
+            return GammaSamplerKernel.nextConstSIMD2(shape: shape[0], rng: &rng)
+        }
+        return GammaSamplerKernel.nextDynamicSIMD2(shape: shape, rng: &rng)
     }
 
     /// Generates 4 independent `Gamma(shape[lane], rate = 1)` variates for per-lane `shape`.
+    @inline(__always)
     public static func standardGamma(
         shape: SIMD4<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD4<Double> {
-        GammaSamplerKernel.nextDynamicSIMD4(shape: shape, rng: &rng)
+        if all(shape .== SIMD4<Double>(repeating: shape[0])) {
+            return GammaSamplerKernel.nextConstSIMD4(shape: shape[0], rng: &rng)
+        }
+        return GammaSamplerKernel.nextDynamicSIMD4(shape: shape, rng: &rng)
     }
 
     /// Generates 8 independent `Gamma(shape[lane], rate = 1)` variates for per-lane `shape`.
+    @inline(__always)
     public static func standardGamma(
         shape: SIMD8<Double>,
         using rng: inout DualXoshiro256StarStar
     ) -> SIMD8<Double> {
-        GammaSamplerKernel.nextDynamicSIMD8(shape: shape, rng: &rng)
+        if all(shape.lowHalf .== SIMD4<Double>(repeating: shape[0])),
+            all(shape.highHalf .== SIMD4<Double>(repeating: shape[0]))
+        {
+            return GammaSamplerKernel.nextConstSIMD8(shape: shape[0], rng: &rng)
+        }
+        return GammaSamplerKernel.nextDynamicSIMD8(shape: shape, rng: &rng)
     }
 }
 

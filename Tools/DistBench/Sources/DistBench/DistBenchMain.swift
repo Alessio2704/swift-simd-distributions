@@ -17,8 +17,7 @@ enum DistBenchMain {
         let isQuick = args.contains("--quick")
         let allWidths = args.contains("--all-widths")
         let enforceThreshold = !args.contains("--no-fail")
-        let isCI = ProcessInfo.processInfo.environment["CI"] != nil
-        var minRatio = isCI ? 0.05 : 0.06
+        var minRatio = 0.90
         if let idx = args.firstIndex(of: "--min-ratio"), idx + 1 < args.count, let parsed = Double(args[idx + 1]) {
             minRatio = parsed
         }

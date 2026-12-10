@@ -34,6 +34,7 @@ extension SIMDDistributions {
     }
 
     /// Standard normal inverse CDF `Phi^{-1}(u)` across 2 lanes.
+    @inline(__always)
     public static func standardNormalInvCDF(_ u: SIMD2<Double>) -> SIMD2<Double> {
         SpecialFunctionKernels.standardNormalInvCDF(u)
     }
@@ -57,6 +58,7 @@ extension SIMDDistributions {
     }
 
     /// Standard Student-t CDF `F_t(t; df)` across 2 lanes.
+    @inline(__always)
     public static func studentTCDF(_ t: SIMD2<Double>, df: SIMD2<Double>) -> SIMD2<Double> {
         SpecialFunctionKernels.studentTCDF(t, df: df)
     }
@@ -86,6 +88,7 @@ extension SIMDDistributions {
     }
 
     /// Regularized lower incomplete gamma `P(shape, x)` across 2 lanes.
+    @inline(__always)
     public static func regularizedLowerGamma(x: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
         SpecialFunctionKernels.regularizedLowerGamma(x: x, shape: shape)
     }
@@ -119,6 +122,7 @@ extension SIMDDistributions {
     }
 
     /// Regularized incomplete beta `I_x(alpha, beta)` across 2 lanes.
+    @inline(__always)
     public static func regularizedIncompleteBeta(
         x: SIMD2<Double>,
         alpha: SIMD2<Double>,
@@ -158,73 +162,77 @@ extension SIMDDistributions {
     /// Gamma(shape, rate = 1) inverse CDF.
     @inline(__always)
     public static func gammaInvCDF(u: Double, shape: Double) -> Double {
-        SpecialFunctionKernels.gammaInvCDF(u: u, shape: shape)
+        gammaInvCDF(u: SIMD2<Double>(repeating: u), shape: SIMD2<Double>(repeating: shape))[0]
     }
 
     /// Gamma(shape, rate = 1) inverse CDF across 2 lanes.
+    @inline(__always)
     public static func gammaInvCDF(u: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
-        SIMD2<Double>(
-            SpecialFunctionKernels.gammaInvCDF(u: u[0], shape: shape[0]),
-            SpecialFunctionKernels.gammaInvCDF(u: u[1], shape: shape[1])
-        )
+        SpecialFunctionKernels.gammaInvCDF(u: u, shape: shape)
     }
 
     /// Gamma(shape, rate = 1) inverse CDF across 4 lanes.
+    @inline(__always)
     public static func gammaInvCDF(u: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
-        var out = SIMD4<Double>.zero
-        for lane in 0..<4 { out[lane] = SpecialFunctionKernels.gammaInvCDF(u: u[lane], shape: shape[lane]) }
-        return out
+        SIMD4<Double>(
+            lowHalf: gammaInvCDF(u: u.lowHalf, shape: shape.lowHalf),
+            highHalf: gammaInvCDF(u: u.highHalf, shape: shape.highHalf)
+        )
     }
 
     /// Gamma(shape, rate = 1) inverse CDF across 8 lanes.
+    @inline(__always)
     public static func gammaInvCDF(u: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
-        var out = SIMD8<Double>.zero
-        for lane in 0..<8 { out[lane] = SpecialFunctionKernels.gammaInvCDF(u: u[lane], shape: shape[lane]) }
-        return out
+        SIMD8<Double>(
+            lowHalf: gammaInvCDF(u: u.lowHalf, shape: shape.lowHalf),
+            highHalf: gammaInvCDF(u: u.highHalf, shape: shape.highHalf)
+        )
     }
 
     /// Beta(alpha, beta) inverse CDF.
     @inline(__always)
     public static func betaInvCDF(u: Double, alpha: Double, beta: Double) -> Double {
-        SpecialFunctionKernels.betaInvCDF(u: u, alpha: alpha, beta: beta)
+        betaInvCDF(
+            u: SIMD2<Double>(repeating: u),
+            alpha: SIMD2<Double>(repeating: alpha),
+            beta: SIMD2<Double>(repeating: beta)
+        )[0]
     }
 
     /// Beta(alpha, beta) inverse CDF across 2 lanes.
+    @inline(__always)
     public static func betaInvCDF(
         u: SIMD2<Double>,
         alpha: SIMD2<Double>,
         beta: SIMD2<Double>
     ) -> SIMD2<Double> {
-        SIMD2<Double>(
-            SpecialFunctionKernels.betaInvCDF(u: u[0], alpha: alpha[0], beta: beta[0]),
-            SpecialFunctionKernels.betaInvCDF(u: u[1], alpha: alpha[1], beta: beta[1])
-        )
+        SpecialFunctionKernels.betaInvCDF(u: u, alpha: alpha, beta: beta)
     }
 
     /// Beta(alpha, beta) inverse CDF across 4 lanes.
+    @inline(__always)
     public static func betaInvCDF(
         u: SIMD4<Double>,
         alpha: SIMD4<Double>,
         beta: SIMD4<Double>
     ) -> SIMD4<Double> {
-        var out = SIMD4<Double>.zero
-        for lane in 0..<4 {
-            out[lane] = SpecialFunctionKernels.betaInvCDF(u: u[lane], alpha: alpha[lane], beta: beta[lane])
-        }
-        return out
+        SIMD4<Double>(
+            lowHalf: betaInvCDF(u: u.lowHalf, alpha: alpha.lowHalf, beta: beta.lowHalf),
+            highHalf: betaInvCDF(u: u.highHalf, alpha: alpha.highHalf, beta: beta.highHalf)
+        )
     }
 
     /// Beta(alpha, beta) inverse CDF across 8 lanes.
+    @inline(__always)
     public static func betaInvCDF(
         u: SIMD8<Double>,
         alpha: SIMD8<Double>,
         beta: SIMD8<Double>
     ) -> SIMD8<Double> {
-        var out = SIMD8<Double>.zero
-        for lane in 0..<8 {
-            out[lane] = SpecialFunctionKernels.betaInvCDF(u: u[lane], alpha: alpha[lane], beta: beta[lane])
-        }
-        return out
+        SIMD8<Double>(
+            lowHalf: betaInvCDF(u: u.lowHalf, alpha: alpha.lowHalf, beta: beta.lowHalf),
+            highHalf: betaInvCDF(u: u.highHalf, alpha: alpha.highHalf, beta: beta.highHalf)
+        )
     }
 
     /// Poisson(rate) inverse CDF.
@@ -350,34 +358,64 @@ extension SIMDDistributions {
 
 // MARK: - Native NEON SIMD2 Special Function Kernels
 
-private enum SpecialFunctionKernels {
+enum SpecialFunctionKernels {
+    @inline(__always)
     static func regularizedLowerGamma(x: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
         let isValid = (x .== x) .& (shape .> 0.0) .& (shape .< .infinity)
         let isInterior = isValid .& (x .> 0.0) .& (x .< .infinity)
-        var res = SIMD2<Double>.zero
+        if all(isInterior), shape[0] == shape[1], shape[0] >= 1.0, shape[0] <= 12.0,
+            shape[0].rounded() == shape[0], all(x .>= 0.5 * shape)
+        {
+            let n = Int(shape[0])
+            var sum = SIMD2<Double>(repeating: 1.0)
+            for k in stride(from: n - 1, through: 1, by: -1) {
+                sum = 1.0 + sum * (x / Double(k))
+            }
+            let val = 1.0 - SIMDMath.exp(-x) * sum
+            return SIMDMath.min(SIMDMath.max(val, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+        }
 
+        var res = SIMD2<Double>.zero
         if any(isInterior) {
             let sx = x.replacing(with: 1.0, where: .!isInterior)
             let sa = shape.replacing(with: 1.0, where: .!isInterior)
-            let front = SIMDMath.exp(-sx + sa * SIMDMath.log(sx) - SIMDMath.lgamma(sa))
-            let useSeries = isInterior .& (sx .< sa + 1.0)
-            let useCF = isInterior .& (.!useSeries)
-            if any(useSeries) {
-                let sum = gammaSeriesSIMD2(x: sx, a: sa, active: useSeries)
-                let sVal = SIMDMath.min(SIMDMath.max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-                res = res.replacing(with: sVal, where: useSeries)
-            }
-            if any(useCF) {
-                let h = gammaContinuedFractionSIMD2(x: sx, a: sa, active: useCF)
-                let cVal = SIMDMath.min(
-                    SIMDMath.max(1.0 - front * h, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-                res = res.replacing(with: cVal, where: useCF)
-            }
+            let (cdf, _) = gammaCDFAndFrontSIMD2(
+                x: sx, shape: sa, logGammaA: SIMDMath.lgamma(sa),
+                useUpper: SIMDMask<SIMD2<Int64>>(repeating: false), active: isInterior
+            )
+            res = res.replacing(with: cdf, where: isInterior)
         }
 
         res = res.replacing(with: 0.0, where: isValid .& (x .<= 0.0))
         res = res.replacing(with: 1.0, where: isValid .& (x .== .infinity))
         return res.replacing(with: .nan, where: .!isValid)
+    }
+
+    @inline(__always)
+    static func gammaCDFAndFrontSIMD2(
+        x: SIMD2<Double>,
+        shape: SIMD2<Double>,
+        logGammaA: SIMD2<Double>,
+        useUpper: SIMDMask<SIMD2<Int64>>,
+        active: SIMDMask<SIMD2<Int64>>
+    ) -> (cdf: SIMD2<Double>, front: SIMD2<Double>) {
+        let front = SIMDMath.exp(-x + shape * SIMDMath.log(x) - logGammaA)
+        let useSeries = active .& (x .< shape + 1.0)
+        let useCF = active .& (.!useSeries)
+        var cdf = SIMD2<Double>.zero
+        if any(useSeries) {
+            let sum = gammaSeriesSIMD2(x: x, a: shape, active: useSeries)
+            let pVal = SIMDMath.min(SIMDMath.max(sum * front, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+            let val = pVal.replacing(with: 1.0 - pVal, where: useUpper)
+            cdf = cdf.replacing(with: val, where: useSeries)
+        }
+        if any(useCF) {
+            let h = gammaContinuedFractionSIMD2(x: x, a: shape, active: useCF)
+            let qVal = SIMDMath.min(SIMDMath.max(front * h, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+            let val = (1.0 - qVal).replacing(with: qVal, where: useUpper)
+            cdf = cdf.replacing(with: val, where: useCF)
+        }
+        return (cdf, front)
     }
 
     private static func gammaSeriesSIMD2(
@@ -396,8 +434,7 @@ private enum SpecialFunctionKernels {
             let nextSum = sum + nextTerm
             term = term.replacing(with: nextTerm, where: active)
             sum = sum.replacing(with: nextSum, where: active)
-            let stillActive = SIMDMath.abs(term) .> SIMDMath.abs(sum) * 1.0e-15
-            active .&= stillActive
+            active .&= term .> sum * 1.0e-15
         }
         return sum
     }
@@ -435,23 +472,46 @@ private enum SpecialFunctionKernels {
         return h
     }
 
-    private static func regularizedUpperGamma(x: Double, shape a: Double) -> Double {
-        if x < a + 1.0 {
-            return 1.0 - SIMDDistributions.regularizedLowerGamma(x: x, shape: a)
-        }
-        let xv = SIMD2<Double>(repeating: x)
-        let av = SIMD2<Double>(repeating: a)
-        let front = SIMDMath.exp(-xv + av * SIMDMath.log(xv) - SIMDMath.lgamma(av))
-        let h = gammaContinuedFractionSIMD2(x: xv, a: av, active: SIMDMask<SIMD2<Int64>>(repeating: true))
-        return Swift.min(Swift.max((front * h)[0], 0.0), 1.0)
-    }
-
     private static func stirlingHalfDiff(_ a: SIMD2<Double>) -> SIMD2<Double> {
         let invA = 1.0 / a
         let invA2 = invA * invA
         return 0.5 * SIMDMath.log(a) - 0.125 * invA + (invA * invA2) * (1.0 / 192.0 - invA2 * (1.0 / 640.0))
     }
+}
 
+extension SpecialFunctionKernels {
+    @inline(__always)
+    private static func powInt(_ x: SIMD2<Double>, _ n: Int) -> SIMD2<Double> {
+        var res = SIMD2<Double>(repeating: 1.0)
+        var base = x
+        var e = n
+        while e > 0 {
+            if (e & 1) != 0 { res *= base }
+            e >>= 1
+            if e > 0 { base *= base }
+        }
+        return res
+    }
+
+    @inline(__always)
+    private static func betaPolyIntBeta(x: SIMD2<Double>, alpha: SIMD2<Double>, m: Int) -> SIMD2<Double> {
+        let oneMinusX = 1.0 - x
+        let xa: SIMD2<Double> =
+            if alpha[0] == alpha[1], alpha[0] >= 1.0, alpha[0] <= 8.0, alpha[0].rounded() == alpha[0] {
+                powInt(x, Int(alpha[0]))
+            } else {
+                SIMDMath.exp(alpha * SIMDMath.log(x).replacing(with: SIMDMath.log1p(-oneMinusX), where: x .> 0.5))
+            }
+        var term = SIMD2<Double>(repeating: 1.0)
+        var sum = term
+        for k in 1..<m {
+            term *= (alpha + Double(k - 1)) * (oneMinusX / Double(k))
+            sum += term
+        }
+        return SIMDMath.min(SIMDMath.max(xa * sum, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+    }
+
+    @inline(__always)
     static func regularizedIncompleteBeta(
         x: SIMD2<Double>,
         alpha: SIMD2<Double>,
@@ -459,8 +519,18 @@ private enum SpecialFunctionKernels {
     ) -> SIMD2<Double> {
         let isValid = (x .== x) .& (alpha .> 0.0) .& (alpha .< .infinity) .& (beta .> 0.0) .& (beta .< .infinity)
         let isInterior = isValid .& (x .> 0.0) .& (x .< 1.0)
-        var res = SIMD2<Double>.zero
+        if all(isInterior) {
+            if beta[0] == beta[1], beta[0] >= 1.0, beta[0] <= 8.0, beta[0].rounded() == beta[0] {
+                return betaPolyIntBeta(x: x, alpha: alpha, m: Int(beta[0]))
+            }
+            if alpha[0] == alpha[1], alpha[0] >= 1.0, alpha[0] <= 8.0, alpha[0].rounded() == alpha[0],
+                all(x .>= alpha / (alpha + beta))
+            {
+                return 1.0 - betaPolyIntBeta(x: 1.0 - x, alpha: beta, m: Int(alpha[0]))
+            }
+        }
 
+        var res = SIMD2<Double>.zero
         if any(isInterior) {
             let sx = x.replacing(with: 0.5, where: .!isInterior)
             let sa = alpha.replacing(with: 1.0, where: .!isInterior)
@@ -475,22 +545,35 @@ private enum SpecialFunctionKernels {
             if any(halfA) {
                 logBetaTerm = logBetaTerm.replacing(with: stirlingHalfDiff(sb) - lgammaHalf, where: halfA)
             }
-            let logFront = logBetaTerm + sa * SIMDMath.log(sx) + sb * SIMDMath.log1p(-sx)
-            let front = SIMDMath.exp(logFront)
-            let reflect = sx .>= (sa + 1.0) / (sa + sb + 2.0)
-            let cfX = sx.replacing(with: 1.0 - sx, where: reflect)
-            let cfA = sa.replacing(with: sb, where: reflect)
-            let cfB = sb.replacing(with: sa, where: reflect)
-            let cf = betaContinuedFractionSIMD2(x: cfX, a: cfA, b: cfB, active: isInterior)
-            let raw = front * cf / cfA
-            let folded = raw.replacing(with: 1.0 - raw, where: reflect)
-            let clamped = SIMDMath.min(SIMDMath.max(folded, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
-            res = res.replacing(with: clamped, where: isInterior)
+            let (cdf, _) = betaCDFAndFrontSIMD2(
+                x: sx, alpha: sa, beta: sb, logBeta: -logBetaTerm, active: isInterior
+            )
+            res = res.replacing(with: cdf, where: isInterior)
         }
 
         res = res.replacing(with: 0.0, where: isValid .& (x .<= 0.0))
         res = res.replacing(with: 1.0, where: isValid .& (x .>= 1.0))
         return res.replacing(with: .nan, where: .!isValid)
+    }
+
+    @inline(__always)
+    static func betaCDFAndFrontSIMD2(
+        x: SIMD2<Double>,
+        alpha: SIMD2<Double>,
+        beta: SIMD2<Double>,
+        logBeta: SIMD2<Double>,
+        active: SIMDMask<SIMD2<Int64>>
+    ) -> (cdf: SIMD2<Double>, front: SIMD2<Double>) {
+        let front = SIMDMath.exp(alpha * SIMDMath.log(x) + beta * SIMDMath.log1p(-x) - logBeta)
+        let reflect = x .>= (alpha + 1.0) / (alpha + beta + 2.0)
+        let cfX = x.replacing(with: 1.0 - x, where: reflect)
+        let cfA = alpha.replacing(with: beta, where: reflect)
+        let cfB = beta.replacing(with: alpha, where: reflect)
+        let cf = betaContinuedFractionSIMD2(x: cfX, a: cfA, b: cfB, active: active)
+        let raw = front * cf / cfA
+        let folded = raw.replacing(with: 1.0 - raw, where: reflect)
+        let clamped = SIMDMath.min(SIMDMath.max(folded, SIMD2<Double>.zero), SIMD2<Double>(repeating: 1.0))
+        return (clamped, front)
     }
 
     private static func betaContinuedFractionSIMD2(
@@ -574,56 +657,71 @@ extension SpecialFunctionKernels {
         return res.replacing(with: .nan, where: .!isValid)
     }
 
+    @inline(__always)
     static func standardNormalInvCDF(_ u: SIMD2<Double>) -> SIMD2<Double> {
         let isValid = (u .>= 0.0) .& (u .<= 1.0)
         let isInterior = (u .> 0.0) .& (u .< 1.0)
-        let pLow = 0.02425
-        let pHigh = 1.0 - pLow
-        let isLow = isInterior .& (u .< pLow)
-        let isHigh = isInterior .& (u .> pHigh)
-        let isCentral = isInterior .& (.!isLow) .& (.!isHigh)
-        let isTail = isLow .| isHigh
+        let q = u - 0.5
+        let isCentral = isInterior .& (SIMDMath.abs(q) .<= 0.425)
+        let isTail = isInterior .& (.!isCentral)
         var x = SIMD2<Double>.zero
 
         if any(isCentral) {
-            let q = u.replacing(with: 0.5, where: .!isCentral) - 0.5
-            let r = q * q
+            let safeQ = q.replacing(with: 0.0, where: .!isCentral)
+            let r = 0.180625 - safeQ * safeQ
             let num =
-                (((((-3.969683028665376e+1 * r + 2.209460984245205e+2) * r - 2.759285104469687e+2) * r
-                    + 1.383577518672690e+2) * r - 3.066479806614716e+1) * r + 2.506628277459239) * q
+                (((((((2.5090809287301226727e3 * r + 3.3430575583588128105e4) * r
+                    + 6.7265770927008700853e4) * r + 4.5921953931549871457e4) * r
+                    + 1.3731693765509461125e4) * r + 1.9715909503065514427e3) * r
+                    + 1.3314166789178437745e2) * r + 3.3871328727963666080) * safeQ
             let den =
-                (((((-5.447609879822406e+1 * r + 1.615858368580409e+2) * r - 1.556989798598866e+2) * r
-                    + 6.680131188771972e+1) * r - 1.328068155288572e+1) * r + 1.0)
+                (((((((5.2264952788528545610e3 * r + 2.8729085735721942674e4) * r
+                    + 3.9307895800092710610e4) * r + 2.1213794301586595867e4) * r
+                    + 5.3941960214247511077e3) * r + 6.8718700749205790830e2) * r
+                    + 4.2313330701600911252e1) * r + 1.0)
             x = x.replacing(with: num / den, where: isCentral)
         }
 
         if any(isTail) {
-            let qLow = (-2.0 * SIMDMath.log(u.replacing(with: 0.5, where: .!isLow))).squareRoot()
-            let qHigh = (-2.0 * SIMDMath.log1p(-u.replacing(with: 0.5, where: .!isHigh))).squareRoot()
-            let q = qLow.replacing(with: qHigh, where: isHigh)
-            let num =
-                (((((-7.784894002430293e-3 * q - 0.3223964580411365) * q - 2.400758277161838) * q
-                    - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783)
-            let den =
-                ((((7.784695709041462e-3 * q + 0.3224671290700398) * q + 2.445134137142996) * q
-                    + 3.754408661907416) * q + 1.0)
-            let rawTail = num / den
-            x = x.replacing(with: rawTail.replacing(with: -rawTail, where: isHigh), where: isTail)
-        }
+            let safeU = u.replacing(with: 0.5, where: .!isTail)
+            let p = safeU.replacing(with: 1.0 - safeU, where: q .>= 0.0)
+            let r = (-SIMDMath.log(p)).squareRoot()
+            let isMid = isTail .& (r .<= 5.0)
+            let isFar = isTail .& (.!isMid)
+            var mag = SIMD2<Double>.zero
 
-        if any(isInterior) {
-            let safeX = x.replacing(with: 0.0, where: .!isInterior)
-            let safeU = u.replacing(with: 0.5, where: .!isInterior)
-            let invSqrt2 = 0.5.squareRoot()
-            let invSqrt2Pi = 1.0 / (2.0 * Double.pi).squareRoot()
-            let errLo = 0.5 * SIMDMath.erfc(-safeX * invSqrt2) - safeU
-            let errHi = (1.0 - safeU) - 0.5 * SIMDMath.erfc(safeX * invSqrt2)
-            let cdfErr = errHi.replacing(with: errLo, where: safeU .<= 0.5)
-            let pdf = invSqrt2Pi * SIMDMath.exp(-0.5 * safeX * safeX)
-            let hasPdf = isInterior .& (pdf .> 0.0)
-            let step = cdfErr / pdf.replacing(with: 1.0, where: .!hasPdf)
-            let refined = safeX - step / (1.0 + 0.5 * safeX * step)
-            x = x.replacing(with: refined, where: hasPdf)
+            if any(isMid) {
+                let t = r - 1.6
+                let num =
+                    (((((((7.74545014278341407640e-4 * t + 2.27238449892691845833e-2) * t
+                        + 2.41780725177450611770e-1) * t + 1.27045825245236838258) * t
+                        + 3.64784832476320460504) * t + 5.76949722146069140550) * t
+                        + 4.63033784615654529590) * t + 1.42343711074968357734)
+                let den =
+                    (((((((1.05075007164441684324e-9 * t + 5.47593808499534494600e-4) * t
+                        + 1.51986665636164571966e-2) * t + 1.48103976427480074590e-1) * t
+                        + 6.89767334985100004550e-1) * t + 1.67638483018380384940) * t
+                        + 2.05319162663775882187) * t + 1.0)
+                mag = mag.replacing(with: num / den, where: isMid)
+            }
+
+            if any(isFar) {
+                let t = r - 5.0
+                let num =
+                    (((((((2.01033439929228813265e-7 * t + 2.71155556874348757815e-5) * t
+                        + 1.24266094738807843860e-3) * t + 2.65321895265761230930e-2) * t
+                        + 2.96560571828504891230e-1) * t + 1.78482653991729133580) * t
+                        + 5.46378491116411436990) * t + 6.65790464350110377720)
+                let den =
+                    (((((((2.04426310338993978564e-15 * t + 1.42151175831644588870e-7) * t
+                        + 1.84631831751005468180e-5) * t + 7.86869131145613259100e-4) * t
+                        + 1.48753612908506148525e-2) * t + 1.36929880922735805310e-1) * t
+                        + 5.99832206555887937690e-1) * t + 1.0)
+                mag = mag.replacing(with: num / den, where: isFar)
+            }
+
+            let signedMag = mag.replacing(with: -mag, where: q .< 0.0)
+            x = x.replacing(with: signedMag, where: isTail)
         }
 
         x = x.replacing(with: -.infinity, where: u .== 0.0)
@@ -632,150 +730,7 @@ extension SpecialFunctionKernels {
     }
 }
 
-// MARK: - Scalar Safeguarded Inverse-CDF Kernels
-
-extension SpecialFunctionKernels {
-    static func gammaInvCDF(u: Double, shape a: Double) -> Double {
-        guard u.isFinite, a.isFinite, u >= 0.0, u <= 1.0, a > 0.0 else { return .nan }
-        if u == 0.0 { return 0.0 }
-        if u == 1.0 { return .infinity }
-        if a == 1.0 { return -SIMDMath.log1p(-u) }
-
-        var x: Double
-        if a > 1.0e6 {
-            let d = 1.0 / (9.0 * a)
-            let z = SIMDDistributions.standardNormalInvCDF(u)
-            let w = 1.0 - d + z * d.squareRoot()
-            return w > 0.0 ? a * w * w * w : 0.0
-        }
-        if a >= 1.0 {
-            let d = 1.0 / (9.0 * a)
-            let z = SIMDDistributions.standardNormalInvCDF(u)
-            let w = 1.0 - d + z * d.squareRoot()
-            x = w > 0.1 ? a * w * w * w : Swift.max(1.0e-12, a * 0.01)
-        } else {
-            let x0 = SIMDMath.exp((SIMDMath.log(u) + SIMDMath.lgamma(a + 1.0)) / a)
-            x = (x0.isFinite && x0 > 0.0) ? x0 : Double.leastNormalMagnitude
-        }
-
-        let useUpper = u > 0.5
-        let q = 1.0 - u
-        var lo = 0.0
-        var hi =
-            a < 1.0 && x < 1.0
-            ? Swift.max(x * 2.0, Double.leastNormalMagnitude * 4.0)
-            : Swift.max(x * 2.0, a + 10.0 * a.squareRoot() + 20.0)
-        var expand = 0
-        while expand < 128, hi < 1.0e300,
-            useUpper
-                ? (regularizedUpperGamma(x: hi, shape: a) > q)
-                : (SIMDDistributions.regularizedLowerGamma(x: hi, shape: a) < u)
-        {
-            lo = hi
-            hi *= 2.0
-            expand += 1
-        }
-        x = Swift.min(Swift.max(x, lo > 0.0 ? lo : Double.leastNormalMagnitude), hi)
-
-        let logGammaA = SIMDMath.lgamma(a)
-        let fTol = 1.0e-15 * Swift.max(useUpper ? q : u, 1.0e-300)
-        var prevSpan = hi - lo
-        for iter in 0..<64 {
-            let f =
-                useUpper
-                ? (q - regularizedUpperGamma(x: x, shape: a))
-                : (SIMDDistributions.regularizedLowerGamma(x: x, shape: a) - u)
-            if Swift.abs(f) <= fTol { break }
-            if f < 0.0 { lo = x } else { hi = x }
-            let span = hi - lo
-            if span <= 1.0e-14 * Swift.max(Double.leastNormalMagnitude, x) { break }
-            let allowHalley = iter.isMultiple(of: 2) || span <= 0.5 * prevSpan
-            let ratio = (a - 1.0) / x - 1.0
-            let next = halleyBracketStep(
-                x: x, lo: lo, hi: hi, f: f, logPdf: (a - 1.0) * SIMDMath.log(x) - x - logGammaA,
-                dLogPdf: ratio, allowHalley: allowHalley)
-            prevSpan = span
-            if next == x { break }
-            x = next
-        }
-        return x
-    }
-
-    static func betaInvCDF(u: Double, alpha a: Double, beta b: Double) -> Double {
-        guard u.isFinite, a.isFinite, b.isFinite, u >= 0.0, u <= 1.0, a > 0.0, b > 0.0 else { return .nan }
-        if u == 0.0 { return 0.0 }
-        if u == 1.0 { return 1.0 }
-        if a == 1.0, b == 1.0 { return u }
-        if a == 1.0 { return 1.0 - SIMDMath.pow(1.0 - u, 1.0 / b) }
-        if b == 1.0 { return SIMDMath.pow(u, 1.0 / a) }
-        if u > 0.5 { return 1.0 - betaInvCDF(u: 1.0 - u, alpha: b, beta: a) }
-
-        let logBeta = SIMDMath.lgamma(a) + SIMDMath.lgamma(b) - SIMDMath.lgamma(a + b)
-        var x = betaInitialGuess(u: u, alpha: a, beta: b, logBeta: logBeta)
-        if a > 1.0e6, b > 1.0e6 { return x }
-        var lo = 0.0
-        var hi = 1.0
-        var prevSpan = hi - lo
-
-        for iter in 0..<64 {
-            let f = SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: a, beta: b) - u
-            if Swift.abs(f) <= 1.0e-14 * Swift.min(1.0, Swift.max(u, 1.0e-12)) { break }
-            if f < 0.0 { lo = x } else { hi = x }
-            let span = hi - lo
-            if span <= 1.0e-14 * Swift.max(Double.leastNormalMagnitude, x) { break }
-            let allowHalley = iter.isMultiple(of: 2) || span <= 0.5 * prevSpan
-            let dLogPdf = (a - 1.0) / x - (b - 1.0) / (1.0 - x)
-            let next = halleyBracketStep(
-                x: x, lo: lo, hi: hi, f: f,
-                logPdf: (a - 1.0) * SIMDMath.log(x) + (b - 1.0) * SIMDMath.log1p(-x) - logBeta,
-                dLogPdf: dLogPdf, allowHalley: allowHalley)
-            prevSpan = span
-            if next == x { break }
-            x = next
-        }
-        return x
-    }
-
-    private static func halleyBracketStep(
-        x: Double,
-        lo: Double,
-        hi: Double,
-        f: Double,
-        logPdf: Double,
-        dLogPdf: Double,
-        allowHalley: Bool
-    ) -> Double {
-        let midpoint = (lo > 0.0 && hi > 100.0 * lo) ? (lo * hi).squareRoot() : 0.5 * (lo + hi)
-        guard allowHalley else { return midpoint }
-        let pdf = SIMDMath.exp(logPdf)
-        guard pdf > 1.0e-300 else { return midpoint }
-        let newton = f / pdf
-        let denom = 1.0 - 0.5 * newton * dLogPdf
-        let step = denom > 0.5 ? newton / denom : newton
-        let cand = x - step
-        return (cand > lo && cand < hi) ? cand : midpoint
-    }
-
-    private static func betaInitialGuess(u: Double, alpha a: Double, beta b: Double, logBeta: Double) -> Double {
-        let logTail = SIMDMath.log(u * a) + logBeta
-        let xTail = SIMDMath.exp(logTail / a)
-        let mean = a / (a + b)
-        if xTail.isFinite, xTail > 0.0, xTail < mean, a < 2.0 || b <= 0.5 || u <= 0.01 {
-            return Swift.min(Swift.max(xTail, Double.leastNormalMagnitude), 1.0 - 1.0e-15)
-        }
-        if a > 0.5, b > 0.5 {
-            let z = SIMDDistributions.standardNormalInvCDF(u)
-            let r = (z * z - 3.0) / 6.0
-            let s = 1.0 / (2.0 * a - 1.0)
-            let t = 1.0 / (2.0 * b - 1.0)
-            let h = 2.0 / (s + t)
-            let w = z * (h + r).squareRoot() / h - (t - s) * (r + 5.0 / 6.0 - 2.0 / (3.0 * h))
-            let approx = a / (a + b * SIMDMath.exp(2.0 * w))
-            if approx.isFinite, approx > 0.0, approx < 1.0 { return approx }
-        }
-        return (xTail.isFinite && xTail > 0.0 && xTail < 1.0) ? xTail : mean
-    }
-}
+// Scalar gammaInvCDF & betaInvCDF moved to vectorized SIMD2 kernels in SpecialFunctions+InvCDF.swift
 
 extension SpecialFunctionKernels {
     static func poissonInvCDF(u: Double, rate lambda: Double) -> Double {
