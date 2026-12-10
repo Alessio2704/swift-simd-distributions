@@ -143,17 +143,14 @@ public enum StochasticPrimitive: String, CaseIterable, Sendable {
     case binomial
 }
 
-/// Core special functions exported by `SwiftSIMDDistributions` across all `SIMDVectorWidth`s.
+/// Core special and inverse-CDF quantile functions exported by `SwiftSIMDDistributions`
+/// across scalar `Double` and all `SIMDVectorWidth`s.
 public enum SpecialFunctionID: String, CaseIterable, Sendable {
     case normalCDF
-    case standardNormalInvCDF
     case studentTCDF
     case regularizedLowerGamma
     case regularizedIncompleteBeta
-}
-
-/// Core inverse-CDF quantile primitives exported by `SwiftSIMDDistributions` across all `SIMDVectorWidth`s.
-public enum QuantilePrimitiveID: String, CaseIterable, Sendable {
+    case standardNormalInvCDF
     case gammaInvCDF
     case betaInvCDF
     case poissonInvCDF

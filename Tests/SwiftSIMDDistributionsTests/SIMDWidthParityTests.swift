@@ -65,22 +65,13 @@ struct SIMDWidthParityTests {
         }
     }
 
-    @Test("Every SpecialFunctionID and QuantilePrimitiveID matches across all SIMDVectorWidth.allCases")
-    func verifySpecialAndQuantileWidthParity() {
+    @Test("Every SpecialFunctionID matches across all SIMDVectorWidth.allCases")
+    func verifySpecialFunctionWidthParity() {
         let xs: [Double] = [0.05, 0.25, 0.5, 0.75, 0.95, 1.5, -0.5, .nan]
         for fn in SpecialFunctionID.allCases {
             let base = evalSpecial(fn, width: .lanes2, xs: xs)
             for width in SIMDVectorWidth.allCases {
                 let v = evalSpecial(fn, width: width, xs: xs)
-                for i in 0..<8 { StatisticalHelpers.expectCloseOrNaN(v[i], base[i], tolerance: 1.0e-13) }
-            }
-        }
-
-        let us: [Double] = [0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, .nan]
-        for q in QuantilePrimitiveID.allCases {
-            let base = evalQuantile(q, width: .lanes2, us: us)
-            for width in SIMDVectorWidth.allCases {
-                let v = evalQuantile(q, width: width, us: us)
                 for i in 0..<8 { StatisticalHelpers.expectCloseOrNaN(v[i], base[i], tolerance: 1.0e-13) }
             }
         }
@@ -103,69 +94,7 @@ struct SIMDWidthParityTests {
     func verifyDoubleOverloadParity() {
         for fn in SpecialFunctionID.allCases {
             for x in [0.05, 0.25, 0.5, 0.75, 0.95, 1.5, -0.5, .nan] {
-                let d: Double
-                let v2: Double
-                switch fn {
-                case .normalCDF:
-                    d = SIMDDistributions.normalCDF(x)
-                    v2 = SIMDDistributions.normalCDF(SIMD2(repeating: x))[0]
-
-                case .standardNormalInvCDF:
-                    d = SIMDDistributions.standardNormalInvCDF(x)
-                    v2 = SIMDDistributions.standardNormalInvCDF(SIMD2(repeating: x))[0]
-
-                case .studentTCDF:
-                    d = SIMDDistributions.studentTCDF(x, df: 6.0)
-                    v2 = SIMDDistributions.studentTCDF(SIMD2(repeating: x), df: SIMD2(repeating: 6.0))[0]
-
-                case .regularizedLowerGamma:
-                    d = SIMDDistributions.regularizedLowerGamma(x: x, shape: 3.0)
-                    v2 =
-                        SIMDDistributions.regularizedLowerGamma(x: SIMD2(repeating: x), shape: SIMD2(repeating: 3.0))[0]
-
-                case .regularizedIncompleteBeta:
-                    d = SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: 2.0, beta: 5.0)
-                    v2 =
-                        SIMDDistributions.regularizedIncompleteBeta(
-                            x: SIMD2(repeating: x), alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))[0]
-                }
-                StatisticalHelpers.expectCloseOrNaN(d, v2, tolerance: 0.0)
-            }
-        }
-
-        for q in QuantilePrimitiveID.allCases {
-            for u in [0.01, 0.25, 0.5, 0.75, 0.99, .nan] {
-                let d: Double
-                let v2: Double
-                switch q {
-                case .gammaInvCDF:
-                    d = SIMDDistributions.gammaInvCDF(u: u, shape: 3.0)
-                    v2 = SIMDDistributions.gammaInvCDF(u: SIMD2(repeating: u), shape: SIMD2(repeating: 3.0))[0]
-
-                case .betaInvCDF:
-                    d = SIMDDistributions.betaInvCDF(u: u, alpha: 2.0, beta: 5.0)
-                    v2 =
-                        SIMDDistributions.betaInvCDF(
-                            u: SIMD2(repeating: u), alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))[0]
-
-                case .poissonInvCDF:
-                    d = SIMDDistributions.poissonInvCDF(u: u, rate: 4.5)
-                    v2 = SIMDDistributions.poissonInvCDF(u: SIMD2(repeating: u), rate: SIMD2(repeating: 4.5))[0]
-
-                case .binomialInvCDF:
-                    d = SIMDDistributions.binomialInvCDF(u: u, trials: 20.0, probability: 0.35)
-                    v2 =
-                        SIMDDistributions.binomialInvCDF(
-                            u: SIMD2(repeating: u), trials: SIMD2(repeating: 20.0), probability: SIMD2(repeating: 0.35))[
-                            0]
-
-                case .negBinomialInvCDF:
-                    d = SIMDDistributions.negBinomialInvCDF(u: u, successes: 5.0, probability: 0.4)
-                    v2 =
-                        SIMDDistributions.negBinomialInvCDF(
-                            u: SIMD2(repeating: u), successes: SIMD2(repeating: 5.0), probability: SIMD2(repeating: 0.4)
-                        )[0]
-                }
+                let (d, v2) = evalSpecialScalarAndSIMD2(fn, x: x)
                 StatisticalHelpers.expectCloseOrNaN(d, v2, tolerance: 0.0)
             }
         }
@@ -320,28 +249,76 @@ extension SIMDWidthParityTests {
     }
 }
 
-// MARK: - Exhaustive SIMDVectorWidth Special, Quantile & Primitive Evaluators
+// MARK: - Exhaustive SIMDVectorWidth Special & Primitive Evaluators
 
 extension SIMDWidthParityTests {
+    private func evalSpecialScalarAndSIMD2(_ fn: SpecialFunctionID, x: Double) -> (Double, Double) {
+        let v = SIMD2(repeating: x)
+        switch fn {
+        case .normalCDF: return (SIMDDistributions.normalCDF(x), SIMDDistributions.normalCDF(v)[0])
+
+        case .standardNormalInvCDF:
+            return (SIMDDistributions.standardNormalInvCDF(x), SIMDDistributions.standardNormalInvCDF(v)[0])
+
+        case .studentTCDF:
+            return (
+                SIMDDistributions.studentTCDF(x, df: 6.0),
+                SIMDDistributions.studentTCDF(v, df: SIMD2(repeating: 6.0))[0]
+            )
+
+        case .regularizedLowerGamma:
+            return (
+                SIMDDistributions.regularizedLowerGamma(x: x, shape: 3.0),
+                SIMDDistributions.regularizedLowerGamma(x: v, shape: SIMD2(repeating: 3.0))[0]
+            )
+
+        case .regularizedIncompleteBeta:
+            return (
+                SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: 2.0, beta: 5.0),
+                SIMDDistributions.regularizedIncompleteBeta(
+                    x: v, alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))[0]
+            )
+
+        case .gammaInvCDF:
+            return (
+                SIMDDistributions.gammaInvCDF(u: x, shape: 3.0),
+                SIMDDistributions.gammaInvCDF(u: v, shape: SIMD2(repeating: 3.0))[0]
+            )
+
+        case .betaInvCDF:
+            return (
+                SIMDDistributions.betaInvCDF(u: x, alpha: 2.0, beta: 5.0),
+                SIMDDistributions.betaInvCDF(u: v, alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))[0]
+            )
+
+        case .poissonInvCDF:
+            return (
+                SIMDDistributions.poissonInvCDF(u: x, rate: 4.5),
+                SIMDDistributions.poissonInvCDF(u: v, rate: SIMD2(repeating: 4.5))[0]
+            )
+
+        case .binomialInvCDF:
+            return (
+                SIMDDistributions.binomialInvCDF(u: x, trials: 20.0, probability: 0.35),
+                SIMDDistributions.binomialInvCDF(
+                    u: v, trials: SIMD2(repeating: 20.0), probability: SIMD2(repeating: 0.35))[0]
+            )
+
+        case .negBinomialInvCDF:
+            return (
+                SIMDDistributions.negBinomialInvCDF(u: x, successes: 5.0, probability: 0.4),
+                SIMDDistributions.negBinomialInvCDF(
+                    u: v, successes: SIMD2(repeating: 5.0), probability: SIMD2(repeating: 0.4))[0]
+            )
+        }
+    }
+
     private func evalSpecial(_ fn: SpecialFunctionID, width: SIMDVectorWidth, xs: [Double]) -> [Double] {
         switch width {
         case .lanes2:
             var out: [Double] = []
             for idx in stride(from: 0, to: 8, by: 2) {
-                let x = SIMD2(xs[idx], xs[idx + 1])
-                let r: SIMD2<Double>
-                switch fn {
-                case .normalCDF: r = SIMDDistributions.normalCDF(x)
-                case .standardNormalInvCDF: r = SIMDDistributions.standardNormalInvCDF(x)
-                case .studentTCDF: r = SIMDDistributions.studentTCDF(x, df: SIMD2(repeating: 6.0))
-
-                case .regularizedLowerGamma:
-                    r = SIMDDistributions.regularizedLowerGamma(x: x, shape: SIMD2(repeating: 3.0))
-
-                case .regularizedIncompleteBeta:
-                    r = SIMDDistributions.regularizedIncompleteBeta(
-                        x: x, alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))
-                }
+                let r = evalSpecial2(fn, x: SIMD2(xs[idx], xs[idx + 1]))
                 out.append(r[0])
                 out.append(r[1])
             }
@@ -350,120 +327,101 @@ extension SIMDWidthParityTests {
         case .lanes4:
             var out: [Double] = []
             for idx in stride(from: 0, to: 8, by: 4) {
-                let x = SIMD4(xs[idx], xs[idx + 1], xs[idx + 2], xs[idx + 3])
-                let r: SIMD4<Double>
-                switch fn {
-                case .normalCDF: r = SIMDDistributions.normalCDF(x)
-                case .standardNormalInvCDF: r = SIMDDistributions.standardNormalInvCDF(x)
-                case .studentTCDF: r = SIMDDistributions.studentTCDF(x, df: SIMD4(repeating: 6.0))
-
-                case .regularizedLowerGamma:
-                    r = SIMDDistributions.regularizedLowerGamma(x: x, shape: SIMD4(repeating: 3.0))
-
-                case .regularizedIncompleteBeta:
-                    r = SIMDDistributions.regularizedIncompleteBeta(
-                        x: x, alpha: SIMD4(repeating: 2.0), beta: SIMD4(repeating: 5.0))
-                }
+                let r = evalSpecial4(fn, x: SIMD4(xs[idx], xs[idx + 1], xs[idx + 2], xs[idx + 3]))
                 for l in 0..<4 { out.append(r[l]) }
             }
             return out
 
         case .lanes8:
-            let x = SIMD8(xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6], xs[7])
-            let r: SIMD8<Double>
-            switch fn {
-            case .normalCDF: r = SIMDDistributions.normalCDF(x)
-            case .standardNormalInvCDF: r = SIMDDistributions.standardNormalInvCDF(x)
-            case .studentTCDF: r = SIMDDistributions.studentTCDF(x, df: SIMD8(repeating: 6.0))
-            case .regularizedLowerGamma: r = SIMDDistributions.regularizedLowerGamma(x: x, shape: SIMD8(repeating: 3.0))
-
-            case .regularizedIncompleteBeta:
-                r = SIMDDistributions.regularizedIncompleteBeta(
-                    x: x, alpha: SIMD8(repeating: 2.0), beta: SIMD8(repeating: 5.0))
-            }
+            let r = evalSpecial8(fn, x: SIMD8(xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6], xs[7]))
             return (0..<8).map { r[$0] }
         }
     }
 
-    private func evalQuantile(_ q: QuantilePrimitiveID, width: SIMDVectorWidth, us: [Double]) -> [Double] {
-        switch width {
-        case .lanes2:
-            var out: [Double] = []
-            for idx in stride(from: 0, to: 8, by: 2) {
-                let u = SIMD2(us[idx], us[idx + 1])
-                let r: SIMD2<Double>
-                switch q {
-                case .gammaInvCDF:
-                    r = SIMDDistributions.gammaInvCDF(u: u, shape: SIMD2(repeating: 3.0))
+    private func evalSpecial2(_ fn: SpecialFunctionID, x: SIMD2<Double>) -> SIMD2<Double> {
+        switch fn {
+        case .normalCDF: SIMDDistributions.normalCDF(x)
 
-                case .betaInvCDF:
-                    r = SIMDDistributions.betaInvCDF(u: u, alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))
+        case .standardNormalInvCDF: SIMDDistributions.standardNormalInvCDF(x)
 
-                case .poissonInvCDF:
-                    r = SIMDDistributions.poissonInvCDF(u: u, rate: SIMD2(repeating: 4.5))
+        case .studentTCDF: SIMDDistributions.studentTCDF(x, df: SIMD2(repeating: 6.0))
 
-                case .binomialInvCDF:
-                    r = SIMDDistributions.binomialInvCDF(
-                        u: u, trials: SIMD2(repeating: 20.0), probability: SIMD2(repeating: 0.35))
+        case .regularizedLowerGamma: SIMDDistributions.regularizedLowerGamma(x: x, shape: SIMD2(repeating: 3.0))
 
-                case .negBinomialInvCDF:
-                    r = SIMDDistributions.negBinomialInvCDF(
-                        u: u, successes: SIMD2(repeating: 5.0), probability: SIMD2(repeating: 0.4))
-                }
-                out.append(r[0])
-                out.append(r[1])
-            }
-            return out
+        case .regularizedIncompleteBeta:
+            SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))
 
-        case .lanes4:
-            var out: [Double] = []
-            for idx in stride(from: 0, to: 8, by: 4) {
-                let u = SIMD4(us[idx], us[idx + 1], us[idx + 2], us[idx + 3])
-                let r: SIMD4<Double>
-                switch q {
-                case .gammaInvCDF:
-                    r = SIMDDistributions.gammaInvCDF(u: u, shape: SIMD4(repeating: 3.0))
+        case .gammaInvCDF: SIMDDistributions.gammaInvCDF(u: x, shape: SIMD2(repeating: 3.0))
 
-                case .betaInvCDF:
-                    r = SIMDDistributions.betaInvCDF(u: u, alpha: SIMD4(repeating: 2.0), beta: SIMD4(repeating: 5.0))
+        case .betaInvCDF:
+            SIMDDistributions.betaInvCDF(u: x, alpha: SIMD2(repeating: 2.0), beta: SIMD2(repeating: 5.0))
 
-                case .poissonInvCDF:
-                    r = SIMDDistributions.poissonInvCDF(u: u, rate: SIMD4(repeating: 4.5))
+        case .poissonInvCDF: SIMDDistributions.poissonInvCDF(u: x, rate: SIMD2(repeating: 4.5))
 
-                case .binomialInvCDF:
-                    r = SIMDDistributions.binomialInvCDF(
-                        u: u, trials: SIMD4(repeating: 20.0), probability: SIMD4(repeating: 0.35))
+        case .binomialInvCDF:
+            SIMDDistributions.binomialInvCDF(u: x, trials: SIMD2(repeating: 20.0), probability: SIMD2(repeating: 0.35))
 
-                case .negBinomialInvCDF:
-                    r = SIMDDistributions.negBinomialInvCDF(
-                        u: u, successes: SIMD4(repeating: 5.0), probability: SIMD4(repeating: 0.4))
-                }
-                for l in 0..<4 { out.append(r[l]) }
-            }
-            return out
+        case .negBinomialInvCDF:
+            SIMDDistributions.negBinomialInvCDF(
+                u: x, successes: SIMD2(repeating: 5.0), probability: SIMD2(repeating: 0.4))
+        }
+    }
 
-        case .lanes8:
-            let u = SIMD8(us[0], us[1], us[2], us[3], us[4], us[5], us[6], us[7])
-            let r: SIMD8<Double>
-            switch q {
-            case .gammaInvCDF:
-                r = SIMDDistributions.gammaInvCDF(u: u, shape: SIMD8(repeating: 3.0))
+    private func evalSpecial4(_ fn: SpecialFunctionID, x: SIMD4<Double>) -> SIMD4<Double> {
+        switch fn {
+        case .normalCDF: SIMDDistributions.normalCDF(x)
 
-            case .betaInvCDF:
-                r = SIMDDistributions.betaInvCDF(u: u, alpha: SIMD8(repeating: 2.0), beta: SIMD8(repeating: 5.0))
+        case .standardNormalInvCDF: SIMDDistributions.standardNormalInvCDF(x)
 
-            case .poissonInvCDF:
-                r = SIMDDistributions.poissonInvCDF(u: u, rate: SIMD8(repeating: 4.5))
+        case .studentTCDF: SIMDDistributions.studentTCDF(x, df: SIMD4(repeating: 6.0))
 
-            case .binomialInvCDF:
-                r = SIMDDistributions.binomialInvCDF(
-                    u: u, trials: SIMD8(repeating: 20.0), probability: SIMD8(repeating: 0.35))
+        case .regularizedLowerGamma: SIMDDistributions.regularizedLowerGamma(x: x, shape: SIMD4(repeating: 3.0))
 
-            case .negBinomialInvCDF:
-                r = SIMDDistributions.negBinomialInvCDF(
-                    u: u, successes: SIMD8(repeating: 5.0), probability: SIMD8(repeating: 0.4))
-            }
-            return (0..<8).map { r[$0] }
+        case .regularizedIncompleteBeta:
+            SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: SIMD4(repeating: 2.0), beta: SIMD4(repeating: 5.0))
+
+        case .gammaInvCDF: SIMDDistributions.gammaInvCDF(u: x, shape: SIMD4(repeating: 3.0))
+
+        case .betaInvCDF:
+            SIMDDistributions.betaInvCDF(u: x, alpha: SIMD4(repeating: 2.0), beta: SIMD4(repeating: 5.0))
+
+        case .poissonInvCDF: SIMDDistributions.poissonInvCDF(u: x, rate: SIMD4(repeating: 4.5))
+
+        case .binomialInvCDF:
+            SIMDDistributions.binomialInvCDF(u: x, trials: SIMD4(repeating: 20.0), probability: SIMD4(repeating: 0.35))
+
+        case .negBinomialInvCDF:
+            SIMDDistributions.negBinomialInvCDF(
+                u: x, successes: SIMD4(repeating: 5.0), probability: SIMD4(repeating: 0.4))
+        }
+    }
+
+    private func evalSpecial8(_ fn: SpecialFunctionID, x: SIMD8<Double>) -> SIMD8<Double> {
+        switch fn {
+        case .normalCDF: SIMDDistributions.normalCDF(x)
+
+        case .standardNormalInvCDF: SIMDDistributions.standardNormalInvCDF(x)
+
+        case .studentTCDF: SIMDDistributions.studentTCDF(x, df: SIMD8(repeating: 6.0))
+
+        case .regularizedLowerGamma: SIMDDistributions.regularizedLowerGamma(x: x, shape: SIMD8(repeating: 3.0))
+
+        case .regularizedIncompleteBeta:
+            SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: SIMD8(repeating: 2.0), beta: SIMD8(repeating: 5.0))
+
+        case .gammaInvCDF: SIMDDistributions.gammaInvCDF(u: x, shape: SIMD8(repeating: 3.0))
+
+        case .betaInvCDF:
+            SIMDDistributions.betaInvCDF(u: x, alpha: SIMD8(repeating: 2.0), beta: SIMD8(repeating: 5.0))
+
+        case .poissonInvCDF: SIMDDistributions.poissonInvCDF(u: x, rate: SIMD8(repeating: 4.5))
+
+        case .binomialInvCDF:
+            SIMDDistributions.binomialInvCDF(u: x, trials: SIMD8(repeating: 20.0), probability: SIMD8(repeating: 0.35))
+
+        case .negBinomialInvCDF:
+            SIMDDistributions.negBinomialInvCDF(
+                u: x, successes: SIMD8(repeating: 5.0), probability: SIMD8(repeating: 0.4))
         }
     }
 

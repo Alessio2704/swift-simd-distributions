@@ -126,7 +126,6 @@ extension ArchitectureGuardTests {
             }
         }
         for fn in SpecialFunctionID.allCases { names.insert(fn.rawValue) }
-        for q in QuantilePrimitiveID.allCases { names.insert(q.rawValue) }
         return names
     }
 
