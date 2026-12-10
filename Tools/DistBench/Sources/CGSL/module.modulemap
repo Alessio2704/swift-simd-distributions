@@ -1,0 +1,6 @@
+module CGSL [system] {
+    header "gsl_shim.h"
+    link "gsl"
+    link "gslcblas"
+    export *
+}

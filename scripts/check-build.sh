@@ -37,6 +37,9 @@ FORMAT_PATHS=(
     "Tools/DistQuality/Sources/DistQualityCore"
     "Tools/DistQuality/Sources/DistQuality"
     "Tools/DistQuality/Tests"
+    "Tools/DistBench/Sources/DistBenchCore"
+    "Tools/DistBench/Sources/DistBench"
+    "Tools/DistBench/Tests"
 )
 
 echo "Running build & static verification checks..."
@@ -77,9 +80,11 @@ fi
 
 STAT_AUDIT_SCRATCH_ARGS=()
 DIST_QUALITY_SCRATCH_ARGS=()
+DIST_BENCH_SCRATCH_ARGS=()
 if [ -n "$SCRATCH_BASE" ]; then
     STAT_AUDIT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/stat-audit")
     DIST_QUALITY_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/dist-quality")
+    DIST_BENCH_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/dist-bench")
 fi
 
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists mpfr gmp; then
@@ -94,5 +99,14 @@ fi
 echo "Compile-checking Tools/DistQuality..."
 swift build ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} \
     -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/DistQuality"
+
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gsl; then
+    echo "Compile-checking Tools/DistBench..."
+    swift build ${DIST_BENCH_SCRATCH_ARGS[@]+"${DIST_BENCH_SCRATCH_ARGS[@]}"} \
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$REPO_ROOT/Tools/DistBench"
+else
+    echo "error: GSL via pkg-config is required (run ./scripts/setup.sh)" >&2
+    exit 1
+fi
 
 echo "✓ Build & static verification checks passed."

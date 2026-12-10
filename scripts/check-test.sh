@@ -26,11 +26,13 @@ cd "$REPO_ROOT"
 ROOT_SCRATCH_ARGS=()
 STAT_AUDIT_SCRATCH_ARGS=()
 DIST_QUALITY_SCRATCH_ARGS=()
+DIST_BENCH_SCRATCH_ARGS=()
 INDEX_STORE="$REPO_ROOT/.build/out"
 if [ -n "$SCRATCH_BASE" ]; then
     ROOT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/root")
     STAT_AUDIT_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/stat-audit")
     DIST_QUALITY_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/dist-quality")
+    DIST_BENCH_SCRATCH_ARGS=(--scratch-path "$SCRATCH_BASE/dist-bench")
     INDEX_STORE="$SCRATCH_BASE/root/out"
 fi
 
@@ -68,6 +70,25 @@ if [ -n "${CI:-}" ]; then
 else
     echo "Running deep LLN statistical quality certification (quick)..."
     swift run ${DIST_QUALITY_SCRATCH_ARGS[@]+"${DIST_QUALITY_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_QUALITY_TOOL" DistQuality --quick
+fi
+
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gsl; then
+    DIST_BENCH_TOOL="$REPO_ROOT/Tools/DistBench"
+    swift build ${DIST_BENCH_SCRATCH_ARGS[@]+"${DIST_BENCH_SCRATCH_ARGS[@]}"} \
+        -c release --build-tests -Xswiftc -warnings-as-errors --package-path "$DIST_BENCH_TOOL"
+    echo "Running Tools/DistBench unit test suite (catalog coverage, GSL/Boost parity, fault injection)..."
+    swift test ${DIST_BENCH_SCRATCH_ARGS[@]+"${DIST_BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_BENCH_TOOL"
+    if [ -n "${CI:-}" ]; then
+        echo "Running head-to-head throughput & parity benchmark (coherent + divergent)..."
+        swift run ${DIST_BENCH_SCRATCH_ARGS[@]+"${DIST_BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_BENCH_TOOL" DistBench
+        swift run ${DIST_BENCH_SCRATCH_ARGS[@]+"${DIST_BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_BENCH_TOOL" DistBench --divergent
+    else
+        echo "Running head-to-head throughput & parity benchmark (quick)..."
+        swift run ${DIST_BENCH_SCRATCH_ARGS[@]+"${DIST_BENCH_SCRATCH_ARGS[@]}"} -c release --skip-build --package-path "$DIST_BENCH_TOOL" DistBench --quick
+    fi
+else
+    echo "error: GSL via pkg-config is required (run ./scripts/setup.sh)" >&2
+    exit 1
 fi
 
 echo "✓ All test suites passed."

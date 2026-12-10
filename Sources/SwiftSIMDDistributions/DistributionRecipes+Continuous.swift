@@ -4,29 +4,29 @@
 public enum DistributionRecipes {}
 
 extension DistributionRecipes {
-    @inlinable
+    @inline(__always) @inlinable
     static func clampOpenUnit<B: DistributionBackend>(_ u: B.Value, using _: B.Type) -> B.Value {
         B.clamp(u, min: B.constant(1.0e-15), max: B.constant(1.0 - 1.0e-15))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func clampClosedUnit<B: DistributionBackend>(_ u: B.Value, using _: B.Type) -> B.Value {
         B.clamp(u, min: B.constant(0.0), max: B.constant(1.0))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func isFinitePositive<B: DistributionBackend>(_ x: B.Value, using _: B.Type) -> B.Mask {
         B.and(B.greaterThan(x, B.constant(0.0)), B.isFinite(x))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func isFiniteNonNegative<B: DistributionBackend>(_ x: B.Value, using _: B.Type) -> B.Mask {
         B.and(B.greaterThanOrEqual(x, B.constant(0.0)), B.isFinite(x))
     }
 
     // MARK: - Uniform(min, max)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func uniformSample<B: DistributionBackend>(
         min: B.Value,
         max: B.Value,
@@ -35,7 +35,7 @@ extension DistributionRecipes {
         uniformFromUniform(min: min, max: max, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func uniformFromUniform<B: DistributionBackend>(
         min: B.Value,
         max: B.Value,
@@ -57,7 +57,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.add(min, B.mul(u, B.sub(max, min))), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func uniformCDF<B: DistributionBackend>(
         _ x: B.Value,
         min: B.Value,
@@ -73,7 +73,7 @@ extension DistributionRecipes {
         return B.select(B.and(valid, B.not(B.not(B.equal(x, x)))), then: raw, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func uniformInvCDF<B: DistributionBackend>(
         u: B.Value,
         min: B.Value,
@@ -86,7 +86,7 @@ extension DistributionRecipes {
 
     // MARK: - Normal(mean, std)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func normalSample<B: DistributionBackend>(
         mean: B.Value,
         std: B.Value,
@@ -96,7 +96,7 @@ extension DistributionRecipes {
             mean: mean, std: std, drawNormal: { backend.drawStandardNormal() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func normalFromStandardNormal<B: DistributionBackend>(
         mean: B.Value,
         std: B.Value,
@@ -118,7 +118,7 @@ extension DistributionRecipes {
     }
 
     /// Evaluates the standard normal CDF `Phi(x) = 0.5 * erfc(-x / sqrt(2))`.
-    @inlinable
+    @inline(__always) @inlinable
     public static func standardNormalCDF<B: DistributionBackend>(
         _ x: B.Value,
         using _: B.Type
@@ -126,7 +126,7 @@ extension DistributionRecipes {
         B.mul(B.constant(0.5), B.erfc(B.mul(B.neg(x), B.constant(0.5.squareRoot()))))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func normalCDF<B: DistributionBackend>(
         _ x: B.Value,
         mean: B.Value,
@@ -142,7 +142,7 @@ extension DistributionRecipes {
         return B.select(B.and(valid, B.equal(x, x)), then: raw, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func normalInvCDF<B: DistributionBackend>(
         u: B.Value,
         mean: B.Value,
@@ -156,7 +156,7 @@ extension DistributionRecipes {
 
     // MARK: - Triangular(min, mode, max)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func triangularSample<B: DistributionBackend>(
         min: B.Value,
         mode: B.Value,
@@ -167,7 +167,7 @@ extension DistributionRecipes {
             min: min, mode: mode, max: max, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func triangularFromUniform<B: DistributionBackend>(
         min: B.Value,
         mode: B.Value,
@@ -210,7 +210,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonDegenerate, then: sampled, else: min), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func triangularCDF<B: DistributionBackend>(
         _ x: B.Value,
         min: B.Value,
@@ -238,7 +238,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonDegenerate, then: cont, else: degen), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func triangularInvCDF<B: DistributionBackend>(
         u: B.Value,
         min: B.Value,
@@ -252,7 +252,7 @@ extension DistributionRecipes {
 
     // MARK: - PERT(min, mode, max)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func pertSample<B: DistributionBackend>(
         min: B.Value,
         mode: B.Value,
@@ -297,7 +297,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonDegenerate, then: sampled, else: min), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func pertCDF<B: DistributionBackend>(
         _ x: B.Value,
         min: B.Value,
@@ -320,7 +320,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonDegenerate, then: cont, else: degen), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func pertInvCDF<B: DistributionBackend>(
         u: B.Value,
         min: B.Value,
@@ -365,7 +365,7 @@ extension DistributionRecipes {
 
     // MARK: - LogNormal(mu, sigma)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func logNormalSample<B: DistributionBackend>(
         mu: B.Value,
         sigma: B.Value,
@@ -375,7 +375,7 @@ extension DistributionRecipes {
             mu: mu, sigma: sigma, drawNormal: { backend.drawStandardNormal() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func logNormalFromStandardNormal<B: DistributionBackend>(
         mu: B.Value,
         sigma: B.Value,
@@ -396,7 +396,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.exp(B.add(mu, B.mul(z, sigma))), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func logNormalCDF<B: DistributionBackend>(
         _ x: B.Value,
         mu: B.Value,
@@ -414,7 +414,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(posX, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func logNormalInvCDF<B: DistributionBackend>(
         u: B.Value,
         mu: B.Value,
@@ -428,7 +428,7 @@ extension DistributionRecipes {
 
     // MARK: - StudentT(df, loc, scale)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func studentTSample<B: DistributionBackend>(
         df: B.Value,
         loc: B.Value,
@@ -461,7 +461,7 @@ extension DistributionRecipes {
         return B.select(valid, then: raw, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func studentTCDF<B: DistributionBackend>(
         _ x: B.Value,
         df: B.Value,
@@ -481,7 +481,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonZero, then: cont, else: degen), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func studentTInvCDF<B: DistributionBackend>(
         u: B.Value,
         df: B.Value,
@@ -521,7 +521,7 @@ extension DistributionRecipes {
 
     // MARK: - Beta(alpha, beta)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func betaSample<B: DistributionBackend>(
         alpha: B.Value,
         beta: B.Value,
@@ -541,7 +541,7 @@ extension DistributionRecipes {
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func betaCDF<B: DistributionBackend>(
         _ x: B.Value,
         alpha: B.Value,
@@ -551,7 +551,7 @@ extension DistributionRecipes {
         B.regularizedIncompleteBeta(x: x, alpha: alpha, beta: beta)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func betaInvCDF<B: DistributionBackend>(
         u: B.Value,
         alpha: B.Value,
@@ -573,7 +573,7 @@ extension DistributionRecipes {
 
     // MARK: - Gamma(shape, scale)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func gammaSample<B: DistributionBackend>(
         shape: B.Value,
         scale: B.Value,
@@ -591,7 +591,7 @@ extension DistributionRecipes {
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func gammaCDF<B: DistributionBackend>(
         _ x: B.Value,
         shape: B.Value,
@@ -608,7 +608,7 @@ extension DistributionRecipes {
         return B.select(valid, then: cdfVal, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func gammaInvCDF<B: DistributionBackend>(
         u: B.Value,
         shape: B.Value,
@@ -630,7 +630,7 @@ extension DistributionRecipes {
 
     // MARK: - Exponential(rate)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func exponentialSample<B: DistributionBackend>(
         rate: B.Value,
         using backend: inout B
@@ -638,7 +638,7 @@ extension DistributionRecipes {
         exponentialFromUniform(rate: rate, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func exponentialFromUniform<B: DistributionBackend>(
         rate: B.Value,
         drawUniform: () -> B.Value,
@@ -652,7 +652,7 @@ extension DistributionRecipes {
         return B.select(isFinitePositive(rate, using: B.self), then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func exponentialCDF<B: DistributionBackend>(
         _ x: B.Value,
         rate: B.Value,
@@ -665,7 +665,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(posX, then: cdfVal, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func exponentialInvCDF<B: DistributionBackend>(
         u: B.Value,
         rate: B.Value,
@@ -677,7 +677,7 @@ extension DistributionRecipes {
 
     // MARK: - Dirichlet(alphas)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func dirichletSample<B: DistributionBackend>(
         alphas: [B.Value],
         using backend: inout B

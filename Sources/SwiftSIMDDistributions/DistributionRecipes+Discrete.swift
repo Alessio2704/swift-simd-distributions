@@ -3,7 +3,7 @@
 extension DistributionRecipes {
     // MARK: - Bernoulli(probability)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func bernoulliSample<B: DistributionBackend>(
         probability: B.Value,
         using backend: inout B
@@ -23,7 +23,7 @@ extension DistributionRecipes {
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func bernoulliCDF<B: DistributionBackend>(
         _ x: B.Value,
         probability: B.Value,
@@ -40,7 +40,7 @@ extension DistributionRecipes {
     }
 
     /// Monotonically increasing inverse CDF: returns 1 when `u >= 1 - p` (and `p > 0`), else 0.
-    @inlinable
+    @inline(__always) @inlinable
     public static func bernoulliInvCDF<B: DistributionBackend>(
         u: B.Value,
         probability: B.Value,
@@ -69,7 +69,7 @@ extension DistributionRecipes {
 
     // MARK: - Categorical(weights, values)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func categoricalSample<B: DistributionBackend>(
         weights: [B.Value],
         values: [B.Value],
@@ -79,7 +79,7 @@ extension DistributionRecipes {
             weights: weights, values: values, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func categoricalFromUniform<B: DistributionBackend>(
         weights: [B.Value],
         values: [B.Value],
@@ -139,7 +139,7 @@ extension DistributionRecipes {
         return B.select(valid, then: chosen, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func categoricalCDF<B: DistributionBackend>(
         _ x: B.Value,
         weights: [B.Value],
@@ -162,7 +162,7 @@ extension DistributionRecipes {
         return B.select(valid, then: cdfVal, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func categoricalInvCDF<B: DistributionBackend>(
         u: B.Value,
         weights: [B.Value],
@@ -175,7 +175,7 @@ extension DistributionRecipes {
 
     // MARK: - DiscreteUniform(min, max)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func discreteUniformSample<B: DistributionBackend>(
         min: B.Value,
         max: B.Value,
@@ -185,7 +185,7 @@ extension DistributionRecipes {
             min: min, max: max, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func discreteUniformFromUniform<B: DistributionBackend>(
         min: B.Value,
         max: B.Value,
@@ -216,7 +216,7 @@ extension DistributionRecipes {
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func discreteUniformCDF<B: DistributionBackend>(
         _ x: B.Value,
         min: B.Value,
@@ -241,7 +241,7 @@ extension DistributionRecipes {
         return B.select(valid, then: res, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func discreteUniformInvCDF<B: DistributionBackend>(
         u: B.Value,
         min: B.Value,
@@ -254,7 +254,7 @@ extension DistributionRecipes {
 
     // MARK: - Geometric(probability)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func geometricSample<B: DistributionBackend>(
         probability: B.Value,
         using backend: inout B
@@ -263,7 +263,7 @@ extension DistributionRecipes {
             probability: probability, drawUniform: { backend.drawUniform01() }, using: B.self)
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     static func geometricFromUniform<B: DistributionBackend>(
         probability: B.Value,
         drawUniform: () -> B.Value,
@@ -290,7 +290,7 @@ extension DistributionRecipes {
         )
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func geometricCDF<B: DistributionBackend>(
         _ x: B.Value,
         probability: B.Value,
@@ -311,7 +311,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonNeg, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func geometricInvCDF<B: DistributionBackend>(
         u: B.Value,
         probability: B.Value,
@@ -323,7 +323,7 @@ extension DistributionRecipes {
 
     // MARK: - Poisson(rate)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func poissonSample<B: DistributionBackend>(
         rate: B.Value,
         using backend: inout B
@@ -339,7 +339,7 @@ extension DistributionRecipes {
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func poissonCDF<B: DistributionBackend>(
         _ x: B.Value,
         rate: B.Value,
@@ -354,7 +354,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonNeg, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func poissonInvCDF<B: DistributionBackend>(
         u: B.Value,
         rate: B.Value,
@@ -373,7 +373,7 @@ extension DistributionRecipes {
 
     // MARK: - NegativeBinomial(successes, probability)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func negativeBinomialSample<B: DistributionBackend>(
         successes: B.Value,
         probability: B.Value,
@@ -406,7 +406,7 @@ extension DistributionRecipes {
         return B.select(valid, then: pois, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func negativeBinomialCDF<B: DistributionBackend>(
         _ x: B.Value,
         successes: B.Value,
@@ -426,7 +426,7 @@ extension DistributionRecipes {
         return B.select(valid, then: B.select(nonNeg, then: posRes, else: B.constant(0.0)), else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func negativeBinomialInvCDF<B: DistributionBackend>(
         u: B.Value,
         successes: B.Value,
@@ -461,7 +461,7 @@ extension DistributionRecipes {
 
     // MARK: - Binomial(trials, probability)
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func binomialSample<B: DistributionBackend>(
         trials: B.Value,
         probability: B.Value,
@@ -492,7 +492,7 @@ extension DistributionRecipes {
         return B.select(valid, then: sampled, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func binomialCDF<B: DistributionBackend>(
         _ x: B.Value,
         trials: B.Value,
@@ -524,7 +524,7 @@ extension DistributionRecipes {
         return B.select(valid, then: res, else: B.constant(.nan))
     }
 
-    @inlinable
+    @inline(__always) @inlinable
     public static func binomialInvCDF<B: DistributionBackend>(
         u: B.Value,
         trials: B.Value,
