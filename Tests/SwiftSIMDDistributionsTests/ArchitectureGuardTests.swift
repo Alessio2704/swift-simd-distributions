@@ -61,10 +61,21 @@ struct ArchitectureGuardTests {
     }
 
     @Test("Every DistributionID, DistributionCategory, and SIMDVectorWidth is wired into Catalog & TestCatalog")
-    func verifyCatalogCompleteness() {
+    func verifyCatalogCompleteness() throws {
+        let root = Self.repositoryRoot()
+        let sourceFiles = try Self.collectSwiftFiles(in: root.appendingPathComponent("Sources/SwiftSIMDDistributions"))
+        let expectedWidths = Set(SIMDVectorWidth.allCases.map(\.swiftTypeName))
         #expect(SIMDVectorWidth.allCases.map(\.laneCount) == [2, 4, 8])
-        #expect(
-            Set(SIMDVectorWidth.allCases.map(\.swiftTypeName)) == ["SIMD2<Double>", "SIMD4<Double>", "SIMD8<Double>"])
+        #expect(expectedWidths == ["SIMD2<Double>", "SIMD4<Double>", "SIMD8<Double>"])
+        #expect(try Self.scanSIMDFloat64LaneConformances(in: sourceFiles) == expectedWidths)
+        for (type, expectedWidth): (any SIMDFloat64Lane.Type, SIMDVectorWidth) in [
+            (SIMD2<Double>.self, .lanes2),
+            (SIMD4<Double>.self, .lanes4),
+            (SIMD8<Double>.self, .lanes8)
+        ] {
+            let (width, lanes) = Self.laneMetadata(type)
+            #expect(width == expectedWidth && lanes == width.laneCount)
+        }
 
         for category in DistributionCategory.allCases {
             #expect(
@@ -229,6 +240,23 @@ extension ArchitectureGuardTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
+    }
+
+    private static func laneMetadata<V: SIMDFloat64Lane>(_ _: V.Type) -> (SIMDVectorWidth, Int) {
+        (V.vectorWidth, V.scalarCount)
+    }
+
+    private static func scanSIMDFloat64LaneConformances(in files: [URL]) throws -> Set<String> {
+        let regex = try NSRegularExpression(pattern: #"extension\s+([^:\s]+)\s*:\s*SIMDFloat64Lane"#, options: [])
+        var types: Set<String> = []
+        for file in files {
+            let content = try String(contentsOf: file, encoding: .utf8)
+            let ns = content as NSString
+            for match in regex.matches(in: content, range: NSRange(location: 0, length: ns.length)) {
+                types.insert(ns.substring(with: match.range(at: 1)))
+            }
+        }
+        return types
     }
 
     private static func collectSwiftFiles(in dir: URL) throws -> [URL] {

@@ -61,6 +61,7 @@ public protocol DistributionBackend {
 // MARK: - Internal Unified SIMD Lane Abstraction
 
 package protocol SIMDFloat64Lane: SIMD where Scalar == Double, MaskStorage.Scalar == Int64 {
+    static var vectorWidth: SIMDVectorWidth { get }
     static func simdExp(_ x: Self) -> Self
     static func simdLog(_ x: Self) -> Self
     static func simdErfc(_ x: Self) -> Self
@@ -91,6 +92,7 @@ package protocol SIMDFloat64Lane: SIMD where Scalar == Double, MaskStorage.Scala
 }
 
 extension SIMD2<Double>: SIMDFloat64Lane {
+    @inline(__always) package static var vectorWidth: SIMDVectorWidth { .lanes2 }
     @inline(__always) package static func simdExp(_ x: Self) -> Self { SIMDMath.exp(x) }
     @inline(__always) package static func simdLog(_ x: Self) -> Self { SIMDMath.log(x) }
     @inline(__always) package static func simdErfc(_ x: Self) -> Self { SIMDMath.erfc(x) }
@@ -162,6 +164,7 @@ extension SIMD2<Double>: SIMDFloat64Lane {
 }
 
 extension SIMD4<Double>: SIMDFloat64Lane {
+    @inline(__always) package static var vectorWidth: SIMDVectorWidth { .lanes4 }
     @inline(__always) package static func simdExp(_ x: Self) -> Self { SIMDMath.exp(x) }
     @inline(__always) package static func simdLog(_ x: Self) -> Self { SIMDMath.log(x) }
     @inline(__always) package static func simdErfc(_ x: Self) -> Self { SIMDMath.erfc(x) }
@@ -233,6 +236,7 @@ extension SIMD4<Double>: SIMDFloat64Lane {
 }
 
 extension SIMD8<Double>: SIMDFloat64Lane {
+    @inline(__always) package static var vectorWidth: SIMDVectorWidth { .lanes8 }
     @inline(__always) package static func simdExp(_ x: Self) -> Self { SIMDMath.exp(x) }
     @inline(__always) package static func simdLog(_ x: Self) -> Self { SIMDMath.log(x) }
     @inline(__always) package static func simdErfc(_ x: Self) -> Self { SIMDMath.erfc(x) }
