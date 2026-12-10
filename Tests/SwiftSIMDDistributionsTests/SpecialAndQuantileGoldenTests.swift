@@ -8,7 +8,7 @@ private struct TernaryGoldenCase {
     let expected: Double
 }
 
-@Suite("Layer 11: Independent 65-Digit Golden Vector Oracles")
+@Suite("Independent 65-Digit Golden Vector Oracles")
 struct SpecialAndQuantileGoldenTests {
     @Test(
         "Every SpecialFunctionID matches independent 65-digit golden vectors",

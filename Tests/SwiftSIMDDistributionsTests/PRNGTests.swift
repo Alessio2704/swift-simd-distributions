@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 10: PRNG Integrity Tests")
+@Suite("PRNG Integrity Tests")
 struct PRNGTests {
     @Test("Xoshiro256StarStar and DualXoshiro256StarStar same-seed determinism")
     func verifyDeterminism() {

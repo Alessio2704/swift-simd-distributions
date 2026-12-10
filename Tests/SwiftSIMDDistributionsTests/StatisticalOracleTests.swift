@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 1: Exhaustive Statistical Oracle Tests (SIMD8)")
+@Suite("Exhaustive Statistical Oracle Tests (SIMD8)")
 struct StatisticalOracleTests {
     @Test("Every DistributionID passes 4-moment, KS/Chi-squared, support, invalid-NaN, and degenerate checks")
     func verifyAllDistributions() {

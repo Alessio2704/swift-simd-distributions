@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 5: Automatic Truncated Distribution Matrix")
+@Suite("Automatic Truncated Distribution Matrix")
 struct TruncatedDistributionTests {
     @Test("Every truncatable DistributionID passes two-sided, one-sided, extreme tail, and invalid-bound checks")
     func verifyAllTruncatedDistributions() {

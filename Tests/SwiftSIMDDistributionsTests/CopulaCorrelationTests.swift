@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 6: Exhaustive Pairwise & Multivariate Copula Correlation Tests")
+@Suite("Exhaustive Pairwise & Multivariate Copula Correlation Tests")
 struct CopulaCorrelationTests {
     @Test("Exhaustive pairwise correlation matrix across all scalar DistributionIDs and CopulaKind.allCases")
     func verifyExhaustivePairwiseCopulaMatrix() {

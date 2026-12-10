@@ -2,7 +2,7 @@ import SwiftSIMDDistributions
 import SwiftSIMDMath
 import Testing
 
-@Suite("Layer 9: Corner & Stress Regime Oracle Tests")
+@Suite("Corner & Stress Regime Oracle Tests")
 struct CornerRegimeOracleTests {
     @Test("Every DistributionID passes tough corner & extreme parameter regimes")
     func verifyCornerRegimes() {

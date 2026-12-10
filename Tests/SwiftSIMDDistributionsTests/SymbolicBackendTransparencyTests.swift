@@ -514,7 +514,7 @@ extension ASTInterpreter {
     }
 }
 
-@Suite("Layer 7: Symbolic Backend Transparency Tests")
+@Suite("Symbolic Backend Transparency Tests")
 struct SymbolicBackendTransparencyTests {
     @Test("Every DistributionID, Truncated, and Copula recipe evaluates identically on symbolic AST and eager SIMD8")
     func verifySymbolicTransparency() {

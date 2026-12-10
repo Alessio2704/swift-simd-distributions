@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 4: Direct Fast Sampler vs Inverse-CDF Equivalence")
+@Suite("Direct Fast Sampler vs Inverse-CDF Equivalence")
 struct DirectVsQuantileTests {
     @Test("Every DistributionID direct sampler matches its inverse-CDF transform")
     func verifyDirectMatchesQuantile() {

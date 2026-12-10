@@ -2,7 +2,7 @@ import Foundation
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 8: Architecture, Catalog & Purity Guard Tests")
+@Suite("Architecture, Catalog & Purity Guard Tests")
 struct ArchitectureGuardTests {
     @Test("Sources and Tests forbid default: and copulaKind==; Sources forbid RealModule/Foundation/SIMD16")
     func verifySourceHygiene() throws {

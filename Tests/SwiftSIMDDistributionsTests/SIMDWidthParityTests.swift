@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 2: SIMD2 / SIMD4 / SIMD8 Parity & Lane-Independence Tests")
+@Suite("SIMD2 / SIMD4 / SIMD8 Parity & Lane-Independence Tests")
 struct SIMDWidthParityTests {
     @Test("Every DistributionID matches across all SIMDVectorWidth.allCases for CDF, InvCDF, and lane independence")
     func verifyDistributionWidthParity() {

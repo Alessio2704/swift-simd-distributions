@@ -1,7 +1,7 @@
 import SwiftSIMDDistributions
 import Testing
 
-@Suite("Layer 3: CDF / InvCDF Round-Trip, Monotonicity & Tail Accuracy")
+@Suite("CDF / InvCDF Round-Trip, Monotonicity & Tail Accuracy")
 struct CDFQuantileRoundTripTests {
     @Test("Every DistributionID satisfies monotonicity and exact CDF <-> InvCDF round-trip including deep tails")
     func verifyRoundTripAllDistributions() {
