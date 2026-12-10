@@ -1,7 +1,7 @@
 import CDistBenchBridge
 import Dispatch
 public import SwiftSIMDDistributions
-public import SwiftSIMDDistributionsTestSupport
+import SwiftSIMDDistributionsTestSupport
 
 // MARK: - DistBench Runner (Primitives, Combinators & Dispatch)
 
@@ -20,7 +20,7 @@ public enum DistBenchRunner: Sendable {
 
     public static func runAll(
         mode: DistBenchMode,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         isQuick: Bool,
         retryBelowRatio: Double = 0.0
     ) -> [DistBenchmarkOutcome] {
@@ -44,7 +44,7 @@ public enum DistBenchRunner: Sendable {
 
     public static func runPrimitiveBenchmark(
         _ prim: StochasticPrimitive,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         isQuick: Bool,
         retryBelowRatio: Double = 0.0
     ) -> DistBenchmarkOutcome {
@@ -57,7 +57,7 @@ public enum DistBenchRunner: Sendable {
         return best
     }
 
-    public static func runCombinatorBenchmarks(width: StatEvaluationWidth, isQuick: Bool) -> [DistBenchmarkOutcome] {
+    public static func runCombinatorBenchmarks(width: EvaluationWidth, isQuick: Bool) -> [DistBenchmarkOutcome] {
         let count = isQuick ? 16_000 : 120_000
         let tSwift = measureTruncatedNormal(width: width, count: count)
         let tBase = measureTruncatedNormal(width: .scalar, count: count)
@@ -98,7 +98,7 @@ public enum DistBenchRunner: Sendable {
 extension DistBenchRunner {
     private static func measurePrimitive(
         _ prim: StochasticPrimitive,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         count: Int
     ) -> DistBenchmarkOutcome {
         let primIdx = primitiveIndex(prim)
@@ -152,15 +152,15 @@ extension DistBenchRunner {
 
     private static func evalPrimitive(
         prim: StochasticPrimitive,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         iters: Int,
         rng: inout DualXoshiro256StarStar
     ) -> Double {
         switch width {
         case .scalar: evalPrimitiveScalar(prim: prim, iters: iters, rng: &rng)
-        case .lanes2: evalPrimitiveSIMD2(prim: prim, iters: iters, rng: &rng)
-        case .lanes4: evalPrimitiveSIMD4(prim: prim, iters: iters, rng: &rng)
-        case .lanes8: evalPrimitiveSIMD8(prim: prim, iters: iters, rng: &rng)
+        case .simd(.lanes2): evalPrimitiveSIMD2(prim: prim, iters: iters, rng: &rng)
+        case .simd(.lanes4): evalPrimitiveSIMD4(prim: prim, iters: iters, rng: &rng)
+        case .simd(.lanes8): evalPrimitiveSIMD8(prim: prim, iters: iters, rng: &rng)
         }
     }
 
@@ -255,7 +255,7 @@ extension DistBenchRunner {
     }
 
     private static func measureTruncatedNormal(
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         count: Int
     ) -> (mPerSec: Double, finite: Bool) {
         let iters = Swift.max(1, count / width.laneCount)
@@ -270,7 +270,7 @@ extension DistBenchRunner {
     }
 
     private static func runTruncatedNormalLoop(
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         iters: Int,
         rng: inout DualXoshiro256StarStar
     ) -> Double {
@@ -284,7 +284,7 @@ extension DistBenchRunner {
                 acc += SIMDDistributions.normalInvCDF(u: fa + u * (fb - fa), mean: 0.0, std: 1.0)
             }
 
-        case .lanes2:
+        case .simd(.lanes2):
             let fa = SIMDDistributions.normalCDF(SIMD2(repeating: -1.0))
             let fb = SIMDDistributions.normalCDF(SIMD2(repeating: 2.0))
             var v = SIMD2<Double>.zero
@@ -294,7 +294,7 @@ extension DistBenchRunner {
             }
             acc = v.sum()
 
-        case .lanes4:
+        case .simd(.lanes4):
             let fa = SIMDDistributions.normalCDF(SIMD4(repeating: -1.0))
             let fb = SIMDDistributions.normalCDF(SIMD4(repeating: 2.0))
             var v = SIMD4<Double>.zero
@@ -304,7 +304,7 @@ extension DistBenchRunner {
             }
             acc = v.sum()
 
-        case .lanes8:
+        case .simd(.lanes8):
             let fa = SIMDDistributions.normalCDF(SIMD8(repeating: -1.0))
             let fb = SIMDDistributions.normalCDF(SIMD8(repeating: 2.0))
             var v = SIMD8<Double>.zero
@@ -320,7 +320,7 @@ extension DistBenchRunner {
     private static func measureCopula4D(
         cholesky: [[Double]],
         copula: CopulaSpec,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         count: Int
     ) -> (mPerSec: Double, finite: Bool) {
         let iters = Swift.max(1, count / width.laneCount)
@@ -337,7 +337,7 @@ extension DistBenchRunner {
     private static func runCopula4DLoop(
         cholesky: [[Double]],
         copula: CopulaSpec,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         iters: Int,
         rng: inout DualXoshiro256StarStar
     ) -> Double {
@@ -349,7 +349,7 @@ extension DistBenchRunner {
                 acc += u[0] + u[1] + u[2] + u[3]
             }
 
-        case .lanes2:
+        case .simd(.lanes2):
             var v = SIMD2<Double>.zero
             for _ in 0..<iters {
                 let u = SIMDDistributions.correlatedUniforms2(choleskyRows: cholesky, copula: copula, using: &rng)
@@ -357,7 +357,7 @@ extension DistBenchRunner {
             }
             acc = v.sum()
 
-        case .lanes4:
+        case .simd(.lanes4):
             var v = SIMD4<Double>.zero
             for _ in 0..<iters {
                 let u = SIMDDistributions.correlatedUniforms4(choleskyRows: cholesky, copula: copula, using: &rng)
@@ -365,7 +365,7 @@ extension DistBenchRunner {
             }
             acc = v.sum()
 
-        case .lanes8:
+        case .simd(.lanes8):
             var v = SIMD8<Double>.zero
             for _ in 0..<iters {
                 let u = SIMDDistributions.correlatedUniforms8(choleskyRows: cholesky, copula: copula, using: &rng)

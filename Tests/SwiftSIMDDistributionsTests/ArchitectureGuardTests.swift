@@ -49,7 +49,7 @@ struct ArchitectureGuardTests {
             #expect(allKnownNames.contains(name), "Unregistered public SIMDDistributions API '\(name)'")
         }
 
-        let requiredWidths = Set(["Double"] + SIMDVectorWidth.allCases.map(\.swiftTypeName))
+        let requiredWidths = Set(EvaluationWidth.allCases.map(\.swiftTypeName))
         for name in expectedParam.sorted() {
             let widths = paramWidths[name] ?? []
             #expect(widths == requiredWidths, "Public API '\(name)' expected \(requiredWidths.sorted()), got \(widths)")
@@ -68,6 +68,11 @@ struct ArchitectureGuardTests {
         let expectedWidths = Set(SIMDVectorWidth.allCases.map(\.swiftTypeName))
         #expect(SIMDVectorWidth.allCases.map(\.laneCount) == [2, 4, 8])
         #expect(expectedWidths == ["SIMD2<Double>", "SIMD4<Double>", "SIMD8<Double>"])
+        #expect(EvaluationWidth.allCases.map(\.laneCount) == [1, 2, 4, 8])
+        #expect(
+            Set(EvaluationWidth.allCases.map(\.swiftTypeName)) == [
+                "Double", "SIMD2<Double>", "SIMD4<Double>", "SIMD8<Double>"
+            ])
         #expect(try Self.scanSIMDFloat64LaneConformances(in: sourceFiles) == expectedWidths)
         for (type, expectedWidth): (any SIMDFloat64Lane.Type, SIMDVectorWidth) in [
             (SIMD2<Double>.self, .lanes2),

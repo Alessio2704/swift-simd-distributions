@@ -1,7 +1,6 @@
 import CDistBenchBridge
 import Dispatch
 public import SwiftSIMDDistributions
-public import SwiftSIMDDistributionsTestSupport
 
 // MARK: - Special Function Throughput & Boost.Math Parity
 
@@ -9,7 +8,7 @@ extension DistBenchRunner {
     public static func runSpecialBenchmark(
         _ fn: SpecialFunctionID,
         mode: DistBenchMode,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         isQuick: Bool,
         retryBelowRatio: Double = 0.0
     ) -> DistBenchmarkOutcome {
@@ -25,7 +24,7 @@ extension DistBenchRunner {
     private static func measureSpecial(
         _ fn: SpecialFunctionID,
         mode: DistBenchMode,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         reps: Int
     ) -> DistBenchmarkOutcome {
         let count = 256
@@ -41,7 +40,9 @@ extension DistBenchRunner {
             switch fn {
             case .normalCDF: 5.0e-13
 
-            case .standardNormalInvCDF, .studentTCDF, .regularizedLowerGamma, .regularizedIncompleteBeta: 1.0e-11
+            case .standardNormalInvCDF, .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma,
+                .regularizedIncompleteBeta:
+                1.0e-11
 
             case .gammaInvCDF, .betaInvCDF: 1.0e-9
 
@@ -82,7 +83,7 @@ extension DistBenchRunner {
 
     private static func evalSpecialBatch(
         fn: SpecialFunctionID,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         a: [Double],
         b: [Double],
         c: [Double],
@@ -92,13 +93,13 @@ extension DistBenchRunner {
         case .scalar:
             evalSpecialScalar(fn: fn, a: a, b: b, c: c, out: &out)
 
-        case .lanes2:
+        case .simd(.lanes2):
             evalSpecialSIMD2(fn: fn, a: a, b: b, c: c, out: &out)
 
-        case .lanes4:
+        case .simd(.lanes4):
             evalSpecialSIMD4(fn: fn, a: a, b: b, c: c, out: &out)
 
-        case .lanes8:
+        case .simd(.lanes8):
             evalSpecialSIMD8(fn: fn, a: a, b: b, c: c, out: &out)
         }
     }
@@ -116,6 +117,9 @@ extension DistBenchRunner {
 
         case .regularizedLowerGamma:
             for i in 0..<count { out[i] = SIMDDistributions.regularizedLowerGamma(x: a[i], shape: b[i]) }
+
+        case .regularizedUpperGamma:
+            for i in 0..<count { out[i] = SIMDDistributions.regularizedUpperGamma(x: a[i], shape: b[i]) }
 
         case .regularizedIncompleteBeta:
             for i in 0..<count {
@@ -160,6 +164,8 @@ extension DistBenchRunner {
 
         case .regularizedLowerGamma: run { x, s, _ in SIMDDistributions.regularizedLowerGamma(x: x, shape: s) }
 
+        case .regularizedUpperGamma: run { x, s, _ in SIMDDistributions.regularizedUpperGamma(x: x, shape: s) }
+
         case .regularizedIncompleteBeta:
             run { x, al, be in SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: al, beta: be) }
 
@@ -198,6 +204,8 @@ extension DistBenchRunner {
         case .studentTCDF: run { t, df, _ in SIMDDistributions.studentTCDF(t, df: df) }
 
         case .regularizedLowerGamma: run { x, s, _ in SIMDDistributions.regularizedLowerGamma(x: x, shape: s) }
+
+        case .regularizedUpperGamma: run { x, s, _ in SIMDDistributions.regularizedUpperGamma(x: x, shape: s) }
 
         case .regularizedIncompleteBeta:
             run { x, al, be in SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: al, beta: be) }
@@ -238,6 +246,8 @@ extension DistBenchRunner {
 
         case .regularizedLowerGamma: run { x, s, _ in SIMDDistributions.regularizedLowerGamma(x: x, shape: s) }
 
+        case .regularizedUpperGamma: run { x, s, _ in SIMDDistributions.regularizedUpperGamma(x: x, shape: s) }
+
         case .regularizedIncompleteBeta:
             run { x, al, be in SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: al, beta: be) }
 
@@ -276,7 +286,7 @@ extension DistBenchRunner {
                 a[i] = -4.0 + 8.0 * t
                 b[i] = div ? (1.5 + 20.0 * t) : 5.0
 
-            case .regularizedLowerGamma:
+            case .regularizedLowerGamma, .regularizedUpperGamma:
                 a[i] = 0.2 + 12.0 * t
                 b[i] = div ? (0.5 + 8.0 * t) : 3.0
 
@@ -319,6 +329,8 @@ extension DistBenchRunner {
         case .studentTCDF: 1
 
         case .regularizedLowerGamma: 2
+
+        case .regularizedUpperGamma: 10
 
         case .regularizedIncompleteBeta: 3
 

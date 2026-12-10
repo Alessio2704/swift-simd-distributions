@@ -14,7 +14,7 @@ struct DistBenchTests {
 
     @Test("All 5 primitives, 17 distributions, and 10 special functions pass baseline parity across Double and SIMD8")
     func verifyQuickBaselineParity() {
-        for width in [StatEvaluationWidth.scalar, StatEvaluationWidth.lanes8] {
+        for width in [EvaluationWidth.scalar, EvaluationWidth.simd(.lanes8)] {
             let outcomes = DistBenchRunner.runAll(mode: .coherent, width: width, isQuick: true)
             for item in outcomes {
                 #expect(
@@ -45,7 +45,7 @@ struct DistBenchTests {
         let slowOutcome = DistBenchmarkOutcome(
             category: .distributions,
             label: "slow",
-            width: .lanes8,
+            width: .simd(.lanes8),
             baselineName: "GSL",
             variates: 40_000,
             swiftMPerSec: 10.0,

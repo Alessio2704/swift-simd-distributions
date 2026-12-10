@@ -19,6 +19,31 @@ public enum SIMDVectorWidth: Int, CaseIterable, Sendable {
     }
 }
 
+/// Exhaustive catalog of every public evaluation width exported by `SwiftSIMDDistributions`,
+/// combining scalar `Double` with every `SIMDVectorWidth`.
+public enum EvaluationWidth: CaseIterable, Equatable, Hashable, Sendable {
+    case scalar
+    case simd(SIMDVectorWidth)
+
+    public static let allCases: [Self] = [.scalar] + SIMDVectorWidth.allCases.map(Self.simd)
+
+    /// Number of IEEE-754 Binary64 lanes in this evaluation width.
+    public var laneCount: Int {
+        switch self {
+        case .scalar: 1
+        case let .simd(vectorWidth): vectorWidth.laneCount
+        }
+    }
+
+    /// Exact Swift type spelling required on every `SIMDDistributions` public overload.
+    public var swiftTypeName: String {
+        switch self {
+        case .scalar: "Double"
+        case let .simd(vectorWidth): vectorWidth.swiftTypeName
+        }
+    }
+}
+
 // MARK: - Distribution Categories & Catalog
 
 /// Top-level classification of probability distributions.
@@ -143,12 +168,20 @@ public enum StochasticPrimitive: String, CaseIterable, Sendable {
     case binomial
 }
 
+/// Arity classification for `SpecialFunctionID`.
+public enum SpecialFunctionArity: String, CaseIterable, Sendable {
+    case unary
+    case binary
+    case ternary
+}
+
 /// Core special and inverse-CDF quantile functions exported by `SwiftSIMDDistributions`
 /// across scalar `Double` and all `SIMDVectorWidth`s.
 public enum SpecialFunctionID: String, CaseIterable, Sendable {
     case normalCDF
     case studentTCDF
     case regularizedLowerGamma
+    case regularizedUpperGamma
     case regularizedIncompleteBeta
     case standardNormalInvCDF
     case gammaInvCDF
@@ -156,6 +189,32 @@ public enum SpecialFunctionID: String, CaseIterable, Sendable {
     case poissonInvCDF
     case binomialInvCDF
     case negBinomialInvCDF
+
+    /// Arity of this special or inverse-CDF function.
+    public var arity: SpecialFunctionArity {
+        switch self {
+        case .normalCDF, .standardNormalInvCDF:
+            .unary
+
+        case .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .gammaInvCDF, .poissonInvCDF:
+            .binary
+
+        case .regularizedIncompleteBeta, .betaInvCDF, .binomialInvCDF, .negBinomialInvCDF:
+            .ternary
+        }
+    }
+
+    /// True when this function returns exact integer counts rather than continuous reals.
+    public var isDiscreteQuantile: Bool {
+        switch self {
+        case .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
+            true
+
+        case .normalCDF, .standardNormalInvCDF, .studentTCDF, .regularizedLowerGamma,
+            .regularizedUpperGamma, .regularizedIncompleteBeta, .gammaInvCDF, .betaInvCDF:
+            false
+        }
+    }
 }
 
 /// Supported copula families for multivariate dependence modeling.

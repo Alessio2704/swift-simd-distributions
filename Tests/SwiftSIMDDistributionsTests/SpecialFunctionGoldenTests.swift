@@ -52,13 +52,13 @@ struct SpecialFunctionGoldenTests {
         #expect(!vectors.isEmpty, "\(fn.rawValue) must declare MPFR golden vectors")
         for vector in vectors {
             let x = vector.input
-            for width in StatEvaluationWidth.allCases {
+            for width in EvaluationWidth.allCases {
                 let actual: Double =
                     switch width {
                     case .scalar: fn.evaluateUnary(x)
-                    case .lanes2: fn.evaluateUnary(SIMD2<Double>(repeating: x))[0]
-                    case .lanes4: fn.evaluateUnary(SIMD4<Double>(repeating: x))[0]
-                    case .lanes8: fn.evaluateUnary(SIMD8<Double>(repeating: x))[0]
+                    case .simd(.lanes2): fn.evaluateUnary(SIMD2<Double>(repeating: x))[0]
+                    case .simd(.lanes4): fn.evaluateUnary(SIMD4<Double>(repeating: x))[0]
+                    case .simd(.lanes8): fn.evaluateUnary(SIMD8<Double>(repeating: x))[0]
                     }
                 let res = statMatchesReference(
                     actual: actual, expectedBits: vector.expectedBits,
@@ -93,13 +93,13 @@ struct SpecialFunctionGoldenTests {
         #expect(!vectors.isEmpty, "\(fn.rawValue) must declare MPFR golden vectors")
         for vector in vectors {
             let (a, b) = (vector.firstInput, vector.secondInput)
-            for width in StatEvaluationWidth.allCases {
+            for width in EvaluationWidth.allCases {
                 let actual: Double =
                     switch width {
                     case .scalar: fn.evaluateBinary(a, b)
-                    case .lanes2: fn.evaluateBinary(SIMD2(repeating: a), SIMD2(repeating: b))[0]
-                    case .lanes4: fn.evaluateBinary(SIMD4(repeating: a), SIMD4(repeating: b))[0]
-                    case .lanes8: fn.evaluateBinary(SIMD8(repeating: a), SIMD8(repeating: b))[0]
+                    case .simd(.lanes2): fn.evaluateBinary(SIMD2(repeating: a), SIMD2(repeating: b))[0]
+                    case .simd(.lanes4): fn.evaluateBinary(SIMD4(repeating: a), SIMD4(repeating: b))[0]
+                    case .simd(.lanes8): fn.evaluateBinary(SIMD8(repeating: a), SIMD8(repeating: b))[0]
                     }
                 let res = statMatchesReference(
                     actual: actual, expectedBits: vector.expectedBits,
@@ -129,13 +129,19 @@ struct SpecialFunctionGoldenTests {
         #expect(!vectors.isEmpty, "\(fn.rawValue) must declare MPFR golden vectors")
         for vector in vectors {
             let (a, b, c) = (vector.firstInput, vector.secondInput, vector.thirdInput)
-            for width in StatEvaluationWidth.allCases {
+            for width in EvaluationWidth.allCases {
                 let actual: Double =
                     switch width {
                     case .scalar: fn.evaluateTernary(a, b, c)
-                    case .lanes2: fn.evaluateTernary(SIMD2(repeating: a), SIMD2(repeating: b), SIMD2(repeating: c))[0]
-                    case .lanes4: fn.evaluateTernary(SIMD4(repeating: a), SIMD4(repeating: b), SIMD4(repeating: c))[0]
-                    case .lanes8: fn.evaluateTernary(SIMD8(repeating: a), SIMD8(repeating: b), SIMD8(repeating: c))[0]
+
+                    case .simd(.lanes2):
+                        fn.evaluateTernary(SIMD2(repeating: a), SIMD2(repeating: b), SIMD2(repeating: c))[0]
+
+                    case .simd(.lanes4):
+                        fn.evaluateTernary(SIMD4(repeating: a), SIMD4(repeating: b), SIMD4(repeating: c))[0]
+
+                    case .simd(.lanes8):
+                        fn.evaluateTernary(SIMD8(repeating: a), SIMD8(repeating: b), SIMD8(repeating: c))[0]
                     }
                 let res = statMatchesReference(
                     actual: actual, expectedBits: vector.expectedBits,

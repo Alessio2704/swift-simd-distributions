@@ -26,6 +26,11 @@ struct CBoostMPFRBridgeTests {
         #expect(stat_mpfr_reg_lower_gamma(.infinity, 2.0) == 1.0)
         #expect(stat_mpfr_reg_lower_gamma(1.0, 0.0).isNaN)
 
+        #expect(stat_mpfr_reg_upper_gamma(0.0, 2.0) == 1.0)
+        #expect(stat_mpfr_reg_upper_gamma(.infinity, 2.0) == 0.0)
+        #expect(stat_mpfr_reg_upper_gamma(1.0, 0.0).isNaN)
+        #expect(abs(stat_mpfr_reg_lower_gamma(0.5, 0.5) + stat_mpfr_reg_upper_gamma(0.5, 0.5) - 1.0) < 1.0e-15)
+
         #expect(stat_mpfr_reg_incomplete_beta(0.5, 1.0, 1.0) == 0.5)
         #expect(stat_mpfr_reg_incomplete_beta(0.0, 2.0, 3.0) == 0.0)
         #expect(stat_mpfr_reg_incomplete_beta(1.0, 2.0, 3.0) == 1.0)

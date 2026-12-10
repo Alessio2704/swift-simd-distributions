@@ -68,7 +68,7 @@ extension DistributionOracleCatalog {
         let (a, c, b) = (10.0, 14.0, 22.0)
         let variance = (a * a + c * c + b * b - a * c - a * b - c * b) / 18.0
         let skewNum = 2.0.squareRoot() * (a + b - 2.0 * c) * (2.0 * a - b - c) * (a - 2.0 * b + c)
-        let skewDen = 5.0 * StatQualityMetrics.pow(a * a + b * b + c * c - a * b - a * c - b * c, 1.5)
+        let skewDen = 5.0 * SIMDMath.pow(a * a + b * b + c * c - a * b - a * c - b * c, 1.5)
         return DistributionOracleSpec(
             id: .triangular,
             exactMean: (a + c + b) / 3.0,
@@ -202,13 +202,13 @@ extension DistributionOracleCatalog {
     static let logNormalSpec: DistributionOracleSpec = {
         let (mu, sigma) = (0.2, 0.4)
         let s2 = sigma * sigma
-        let es2 = StatQualityMetrics.exp(s2)
-        let mean = StatQualityMetrics.exp(mu + 0.5 * s2)
-        let variance = (es2 - 1.0) * StatQualityMetrics.exp(2.0 * mu + s2)
+        let es2 = SIMDMath.exp(s2)
+        let mean = SIMDMath.exp(mu + 0.5 * s2)
+        let variance = (es2 - 1.0) * SIMDMath.exp(2.0 * mu + s2)
         let skew = (es2 + 2.0) * (es2 - 1.0).squareRoot()
         let kurt =
-            StatQualityMetrics.exp(4.0 * s2) + 2.0 * StatQualityMetrics.exp(3.0 * s2) + 3.0
-            * StatQualityMetrics.exp(2.0 * s2) - 6.0
+            SIMDMath.exp(4.0 * s2) + 2.0 * SIMDMath.exp(3.0 * s2) + 3.0
+            * SIMDMath.exp(2.0 * s2) - 6.0
         return DistributionOracleSpec(
             id: .logNormal,
             exactMean: mean,
@@ -585,7 +585,7 @@ extension DistributionOracleCatalog {
             invCDFSIMD2: { SIMDDistributions.geometricInvCDF(u: $0, probability: SIMD2(repeating: 0.3)) },
             invCDFSIMD4: { SIMDDistributions.geometricInvCDF(u: $0, probability: SIMD4(repeating: 0.3)) },
             invCDFSIMD8: { SIMDDistributions.geometricInvCDF(u: $0, probability: SIMD8(repeating: 0.3)) },
-            pmf: { k in k < 0 ? 0.0 : StatQualityMetrics.pow(0.7, Double(k)) * 0.3 },
+            pmf: { k in k < 0 ? 0.0 : SIMDMath.pow(0.7, Double(k)) * 0.3 },
             testValues: [-1.0, 0.0, 1.0, 2.5, 5.0, 10.0, 20.0, .nan]
         )
     }()
@@ -616,8 +616,8 @@ extension DistributionOracleCatalog {
             invCDFSIMD8: { SIMDDistributions.poissonInvCDF(u: $0, rate: SIMD8(repeating: 4.5)) },
             pmf: { k in
                 guard k >= 0 else { return 0.0 }
-                return StatQualityMetrics.exp(
-                    -lam + Double(k) * StatQualityMetrics.log(lam) - StatQualityMetrics.logGamma(Double(k) + 1.0))
+                return SIMDMath.exp(
+                    -lam + Double(k) * SIMDMath.log(lam) - SIMDMath.lgamma(Double(k) + 1.0))
             },
             testValues: [-1.0, 0.0, 2.0, 4.0, 7.0, 12.0, 20.0, .nan]
         )
@@ -690,9 +690,9 @@ extension DistributionOracleCatalog {
                 guard k >= 0 else { return 0.0 }
                 let dk = Double(k)
                 let logC =
-                    StatQualityMetrics.logGamma(dk + r) - StatQualityMetrics.logGamma(dk + 1.0)
-                    - StatQualityMetrics.logGamma(r)
-                return StatQualityMetrics.exp(logC + r * StatQualityMetrics.log(p) + dk * StatQualityMetrics.log(q))
+                    SIMDMath.lgamma(dk + r) - SIMDMath.lgamma(dk + 1.0)
+                    - SIMDMath.lgamma(r)
+                return SIMDMath.exp(logC + r * SIMDMath.log(p) + dk * SIMDMath.log(q))
             },
             testValues: [-1.0, 0.0, 3.0, 7.0, 12.0, 20.0, 35.0, .nan]
         )
@@ -743,10 +743,10 @@ extension DistributionOracleCatalog {
                 guard k >= 0, k <= 20 else { return 0.0 }
                 let dk = Double(k)
                 let logC =
-                    StatQualityMetrics.logGamma(n + 1.0) - StatQualityMetrics.logGamma(dk + 1.0)
-                    - StatQualityMetrics.logGamma(n - dk + 1.0)
-                return StatQualityMetrics.exp(
-                    logC + dk * StatQualityMetrics.log(p) + (n - dk) * StatQualityMetrics.log(q))
+                    SIMDMath.lgamma(n + 1.0) - SIMDMath.lgamma(dk + 1.0)
+                    - SIMDMath.lgamma(n - dk + 1.0)
+                return SIMDMath.exp(
+                    logC + dk * SIMDMath.log(p) + (n - dk) * SIMDMath.log(q))
             },
             testValues: [-1.0, 0.0, 4.0, 7.0, 11.0, 19.0, 20.0, .nan]
         )

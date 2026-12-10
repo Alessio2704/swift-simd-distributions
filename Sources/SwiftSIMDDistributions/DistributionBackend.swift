@@ -25,7 +25,6 @@ public protocol DistributionBackend {
     static func log1p(_ x: Value) -> Value
     static func sqrt(_ x: Value) -> Value
     static func floor(_ x: Value) -> Value
-    static func erfc(_ x: Value) -> Value
     static func min(_ lhs: Value, _ rhs: Value) -> Value
     static func max(_ lhs: Value, _ rhs: Value) -> Value
     static func clamp(_ x: Value, min: Value, max: Value) -> Value
@@ -62,28 +61,6 @@ public protocol DistributionBackend {
     static func negBinomialInvCDF(u: Value, successes: Value, probability: Value) -> Value
 }
 
-extension DistributionBackend {
-    @inline(__always) @inlinable
-    public static func expm1(_ x: Value) -> Value {
-        sub(exp(x), constant(1.0))
-    }
-
-    @inline(__always) @inlinable
-    public static func log1p(_ x: Value) -> Value {
-        log(add(constant(1.0), x))
-    }
-
-    @inline(__always) @inlinable
-    public static func normalCDF(_ x: Value) -> Value {
-        mul(constant(0.5), erfc(mul(neg(x), constant(0.5.squareRoot()))))
-    }
-
-    @inline(__always) @inlinable
-    public static func regularizedUpperGamma(x: Value, shape: Value) -> Value {
-        sub(constant(1.0), regularizedLowerGamma(x: x, shape: shape))
-    }
-}
-
 // MARK: - Internal Unified SIMD Lane Abstraction
 
 package protocol SIMDFloat64Lane: SIMD where Scalar == Double, MaskStorage.Scalar == Int64 {
@@ -92,7 +69,6 @@ package protocol SIMDFloat64Lane: SIMD where Scalar == Double, MaskStorage.Scala
     static func simdExpm1(_ x: Self) -> Self
     static func simdLog(_ x: Self) -> Self
     static func simdLog1p(_ x: Self) -> Self
-    static func simdErfc(_ x: Self) -> Self
     static func simdMin(_ lhs: Self, _ rhs: Self) -> Self
     static func simdMax(_ lhs: Self, _ rhs: Self) -> Self
     static func allEqual(_ x: Self) -> Bool
@@ -127,7 +103,6 @@ extension SIMD2<Double>: SIMDFloat64Lane {
     @inline(__always) package static func simdExpm1(_ x: Self) -> Self { SIMDMath.expm1(x) }
     @inline(__always) package static func simdLog(_ x: Self) -> Self { SIMDMath.log(x) }
     @inline(__always) package static func simdLog1p(_ x: Self) -> Self { SIMDMath.log1p(x) }
-    @inline(__always) package static func simdErfc(_ x: Self) -> Self { SIMDMath.erfc(x) }
     @inline(__always) package static func simdMin(_ lhs: Self, _ rhs: Self) -> Self { SIMDMath.min(lhs, rhs) }
     @inline(__always) package static func simdMax(_ lhs: Self, _ rhs: Self) -> Self { SIMDMath.max(lhs, rhs) }
     @inline(__always) package static func allEqual(_ x: Self) -> Bool { x[0] == x[1] }
@@ -179,7 +154,7 @@ extension SIMD2<Double>: SIMDFloat64Lane {
         SIMDDistributions.regularizedLowerGamma(x: x, shape: shape)
     }
     @inline(__always) package static func simdRegularizedUpperGamma(x: Self, shape: Self) -> Self {
-        SpecialFunctionKernels.regularizedUpperGamma(x: x, shape: shape)
+        SIMDDistributions.regularizedUpperGamma(x: x, shape: shape)
     }
     @inline(__always) package static func simdRegularizedIncompleteBeta(x: Self, alpha: Self, beta: Self) -> Self {
         SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: alpha, beta: beta)
@@ -207,7 +182,6 @@ extension SIMD4<Double>: SIMDFloat64Lane {
     @inline(__always) package static func simdExpm1(_ x: Self) -> Self { SIMDMath.expm1(x) }
     @inline(__always) package static func simdLog(_ x: Self) -> Self { SIMDMath.log(x) }
     @inline(__always) package static func simdLog1p(_ x: Self) -> Self { SIMDMath.log1p(x) }
-    @inline(__always) package static func simdErfc(_ x: Self) -> Self { SIMDMath.erfc(x) }
     @inline(__always) package static func simdMin(_ lhs: Self, _ rhs: Self) -> Self { SIMDMath.min(lhs, rhs) }
     @inline(__always) package static func simdMax(_ lhs: Self, _ rhs: Self) -> Self { SIMDMath.max(lhs, rhs) }
     @inline(__always) package static func allEqual(_ x: Self) -> Bool { all(x .== Self(repeating: x[0])) }
@@ -259,7 +233,7 @@ extension SIMD4<Double>: SIMDFloat64Lane {
         SIMDDistributions.regularizedLowerGamma(x: x, shape: shape)
     }
     @inline(__always) package static func simdRegularizedUpperGamma(x: Self, shape: Self) -> Self {
-        SpecialFunctionKernels.regularizedUpperGamma(x: x, shape: shape)
+        SIMDDistributions.regularizedUpperGamma(x: x, shape: shape)
     }
     @inline(__always) package static func simdRegularizedIncompleteBeta(x: Self, alpha: Self, beta: Self) -> Self {
         SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: alpha, beta: beta)
@@ -287,7 +261,6 @@ extension SIMD8<Double>: SIMDFloat64Lane {
     @inline(__always) package static func simdExpm1(_ x: Self) -> Self { SIMDMath.expm1(x) }
     @inline(__always) package static func simdLog(_ x: Self) -> Self { SIMDMath.log(x) }
     @inline(__always) package static func simdLog1p(_ x: Self) -> Self { SIMDMath.log1p(x) }
-    @inline(__always) package static func simdErfc(_ x: Self) -> Self { SIMDMath.erfc(x) }
     @inline(__always) package static func simdMin(_ lhs: Self, _ rhs: Self) -> Self { SIMDMath.min(lhs, rhs) }
     @inline(__always) package static func simdMax(_ lhs: Self, _ rhs: Self) -> Self { SIMDMath.max(lhs, rhs) }
     @inline(__always) package static func allEqual(_ x: Self) -> Bool { all(x .== Self(repeating: x[0])) }
@@ -339,7 +312,7 @@ extension SIMD8<Double>: SIMDFloat64Lane {
         SIMDDistributions.regularizedLowerGamma(x: x, shape: shape)
     }
     @inline(__always) package static func simdRegularizedUpperGamma(x: Self, shape: Self) -> Self {
-        SpecialFunctionKernels.regularizedUpperGamma(x: x, shape: shape)
+        SIMDDistributions.regularizedUpperGamma(x: x, shape: shape)
     }
     @inline(__always) package static func simdRegularizedIncompleteBeta(x: Self, alpha: Self, beta: Self) -> Self {
         SIMDDistributions.regularizedIncompleteBeta(x: x, alpha: alpha, beta: beta)
@@ -387,7 +360,6 @@ package struct SIMDDistributionBackend<V: SIMDFloat64Lane>: DistributionBackend,
     @inline(__always) package static func log1p(_ x: V) -> V { V.simdLog1p(x) }
     @inline(__always) package static func sqrt(_ x: V) -> V { x.squareRoot() }
     @inline(__always) package static func floor(_ x: V) -> V { x.rounded(.down) }
-    @inline(__always) package static func erfc(_ x: V) -> V { V.simdErfc(x) }
     @inline(__always) package static func min(_ lhs: V, _ rhs: V) -> V { V.simdMin(lhs, rhs) }
     @inline(__always) package static func max(_ lhs: V, _ rhs: V) -> V { V.simdMax(lhs, rhs) }
     @inline(__always) package static func clamp(_ x: V, min: V, max: V) -> V { V.simdMin(V.simdMax(x, min), max) }

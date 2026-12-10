@@ -182,6 +182,23 @@ double stat_mpfr_reg_lower_gamma(double x, double shape) {
     }
 }
 
+double stat_mpfr_reg_upper_gamma(double x, double shape) {
+    if (std::isnan(x) || !std::isfinite(shape) || shape <= 0.0) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    if (x <= 0.0) {
+        return 1.0;
+    }
+    if (x == std::numeric_limits<double>::infinity()) {
+        return 0.0;
+    }
+    try {
+        return to_double(boost::math::gamma_q(mp50(shape), mp50(x), ignore_policy()));
+    } catch (...) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+}
+
 double stat_mpfr_reg_incomplete_beta(double x, double alpha, double beta) {
     if (std::isnan(x) || !std::isfinite(alpha) || alpha <= 0.0 || !std::isfinite(beta) || beta <= 0.0) {
         return std::numeric_limits<double>::quiet_NaN();

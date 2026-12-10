@@ -66,6 +66,8 @@ inline double eval_boost_special(int fn_index, double a, double b, double c) {
                 return boost::math::quantile(boost_binomial(b, c), a);
             case 9:  // negBinomialInvCDF
                 return boost::math::quantile(boost_neg_binomial(b, c), a);
+            case 10:  // regularizedUpperGamma
+                return boost::math::gamma_q(b, a, bench_policy());
             default:
                 return std::numeric_limits<double>::quiet_NaN();
         }

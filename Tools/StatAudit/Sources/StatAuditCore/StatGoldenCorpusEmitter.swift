@@ -6,18 +6,54 @@ import SwiftSIMDDistributionsTestSupport
 
 public enum StatGoldenCorpusEmitter: Sendable {
     public static let goldenFileName = "StatMPFRGoldenVectors.swift"
+    public static let quantilesGoldenFileName = "StatMPFRGoldenVectors+Quantiles.swift"
 
     public static func emitGoldenCorpus(
         to directoryPath: String,
         scorecardsByFunction: [SpecialFunctionID: StatAuditScorecard]
     ) throws {
         let dirURL = URL(fileURLWithPath: directoryPath, isDirectory: true)
-        let contents = renderGoldenFile(scorecardsByFunction: scorecardsByFunction)
-        try contents.write(to: dirURL.appendingPathComponent(goldenFileName), atomically: true, encoding: .utf8)
+        let primary = renderGoldenFile(scorecardsByFunction: scorecardsByFunction)
+        let quantiles = renderQuantilesFile(scorecardsByFunction: scorecardsByFunction)
+        try primary.write(to: dirURL.appendingPathComponent(goldenFileName), atomically: true, encoding: .utf8)
+        try quantiles.write(
+            to: dirURL.appendingPathComponent(quantilesGoldenFileName), atomically: true, encoding: .utf8)
     }
 
     public static func renderGoldenFile(
         scorecardsByFunction: [SpecialFunctionID: StatAuditScorecard]
+    ) -> String {
+        renderGoldenSubset(
+            scorecardsByFunction: scorecardsByFunction,
+            includeSwitches: true,
+            functions: SpecialFunctionID.allCases.filter { !isQuantile($0) }
+        )
+    }
+
+    public static func renderQuantilesFile(
+        scorecardsByFunction: [SpecialFunctionID: StatAuditScorecard]
+    ) -> String {
+        renderGoldenSubset(
+            scorecardsByFunction: scorecardsByFunction,
+            includeSwitches: false,
+            functions: SpecialFunctionID.allCases.filter { isQuantile($0) }
+        )
+    }
+
+    private static func isQuantile(_ fn: SpecialFunctionID) -> Bool {
+        switch fn {
+        case .standardNormalInvCDF, .gammaInvCDF, .betaInvCDF, .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
+            true
+
+        case .normalCDF, .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .regularizedIncompleteBeta:
+            false
+        }
+    }
+
+    private static func renderGoldenSubset(
+        scorecardsByFunction: [SpecialFunctionID: StatAuditScorecard],
+        includeSwitches: Bool,
+        functions: [SpecialFunctionID]
     ) -> String {
         var lines: [String] = [
             "import SwiftSIMDDistributions",
@@ -29,19 +65,25 @@ public enum StatGoldenCorpusEmitter: Sendable {
             "extension SpecialFunctionID {"
         ]
 
-        lines.append(
-            contentsOf: renderSwitch(arity: .unary, propName: "unaryGoldenVectors", vecType: "UnaryStatGoldenVector"))
-        lines.append("")
-        lines.append(
-            contentsOf: renderSwitch(arity: .binary, propName: "binaryGoldenVectors", vecType: "BinaryStatGoldenVector")
-        )
-        lines.append("")
-        lines.append(
-            contentsOf: renderSwitch(
-                arity: .ternary, propName: "ternaryGoldenVectors", vecType: "TernaryStatGoldenVector"))
-
-        for fn in SpecialFunctionID.allCases {
+        if includeSwitches {
+            lines.append(
+                contentsOf: renderSwitch(
+                    arity: .unary, propName: "unaryGoldenVectors", vecType: "UnaryStatGoldenVector")
+            )
             lines.append("")
+            lines.append(
+                contentsOf: renderSwitch(
+                    arity: .binary, propName: "binaryGoldenVectors", vecType: "BinaryStatGoldenVector")
+            )
+            lines.append("")
+            lines.append(
+                contentsOf: renderSwitch(
+                    arity: .ternary, propName: "ternaryGoldenVectors", vecType: "TernaryStatGoldenVector")
+            )
+        }
+
+        for (idx, fn) in functions.enumerated() {
+            if includeSwitches || idx > 0 { lines.append("") }
             lines.append(contentsOf: renderFunctionVectors(fn, scorecard: scorecardsByFunction[fn]))
         }
 
@@ -99,7 +141,7 @@ public enum StatGoldenCorpusEmitter: Sendable {
         let maxULP = formatULP(scorecard?.contractMaxULP ?? 0)
         let absTol = scorecard?.nearZeroAbsTol ?? 1.0e-300
 
-        var lines = ["    private static let \(fn.rawValue)GoldenVectors: [\(vecType)] = ["]
+        var lines = ["    static let \(fn.rawValue)GoldenVectors: [\(vecType)] = ["]
         for (idx, pt) in points.enumerated() {
             let comma = idx + 1 < points.count ? "," : ""
             switch fn.arity {

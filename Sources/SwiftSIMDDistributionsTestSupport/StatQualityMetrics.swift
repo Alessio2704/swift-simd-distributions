@@ -82,7 +82,7 @@ public enum StatQualityMetrics: Sendable {
         var sum = 0.0
         for i in 0..<n {
             let w = Double(2 * i + 1)
-            sum += w * (log(us[i]) + log(1.0 - us[n - 1 - i]))
+            sum += w * (SIMDMath.log(us[i]) + SIMDMath.log(1.0 - us[n - 1 - i]))
         }
         return -Double(n) - sum / Double(n)
     }
@@ -220,9 +220,4 @@ extension StatQualityMetrics {
         }
         return out
     }
-
-    public static func exp(_ x: Double) -> Double { SIMDMath.exp(x) }
-    public static func log(_ x: Double) -> Double { SIMDMath.log(x) }
-    public static func pow(_ x: Double, _ y: Double) -> Double { SIMDMath.pow(x, y) }
-    public static func logGamma(_ x: Double) -> Double { SIMDMath.lgamma(x) }
 }

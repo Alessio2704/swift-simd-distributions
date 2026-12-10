@@ -1,4 +1,4 @@
-public import SwiftSIMDDistributionsTestSupport
+public import SwiftSIMDDistributions
 
 // MARK: - DistBench Modes, Categories & Parity Verification
 
@@ -17,7 +17,7 @@ public enum DistBenchCategory: String, CaseIterable, Sendable {
 public struct DistBenchmarkOutcome: Sendable {
     public let category: DistBenchCategory
     public let label: String
-    public let width: StatEvaluationWidth
+    public let width: EvaluationWidth
     public let baselineName: String
     public let variates: Int
     public let swiftMPerSec: Double
@@ -29,7 +29,7 @@ public struct DistBenchmarkOutcome: Sendable {
     public init(
         category: DistBenchCategory,
         label: String,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         baselineName: String,
         variates: Int,
         swiftMPerSec: Double,

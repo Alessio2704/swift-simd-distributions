@@ -1,60 +1,8 @@
 public import SwiftSIMDDistributions
 
-// MARK: - Evaluation Width & Special Function Arity
-
-/// Exhaustive evaluation width across scalar `Double` and every `SIMDVectorWidth`.
-public enum StatEvaluationWidth: Int, CaseIterable, Sendable {
-    case scalar = 1
-    case lanes2 = 2
-    case lanes4 = 4
-    case lanes8 = 8
-
-    public var laneCount: Int { rawValue }
-
-    public var swiftTypeName: String {
-        switch self {
-        case .scalar: "Double"
-        case .lanes2: "SIMD2<Double>"
-        case .lanes4: "SIMD4<Double>"
-        case .lanes8: "SIMD8<Double>"
-        }
-    }
-}
-
-/// Arity classification for `SpecialFunctionID`.
-public enum SpecialFunctionArity: Sendable {
-    case unary
-    case binary
-    case ternary
-}
+// MARK: - Special Function Dynamic Dispatch
 
 extension SpecialFunctionID {
-    /// Arity of this special or inverse-CDF function.
-    public var arity: SpecialFunctionArity {
-        switch self {
-        case .normalCDF, .standardNormalInvCDF:
-            .unary
-
-        case .studentTCDF, .regularizedLowerGamma, .gammaInvCDF, .poissonInvCDF:
-            .binary
-
-        case .regularizedIncompleteBeta, .betaInvCDF, .binomialInvCDF, .negBinomialInvCDF:
-            .ternary
-        }
-    }
-
-    /// True when this function returns exact integer counts rather than continuous reals.
-    public var isDiscreteQuantile: Bool {
-        switch self {
-        case .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
-            true
-
-        case .normalCDF, .standardNormalInvCDF, .studentTCDF, .regularizedLowerGamma,
-            .regularizedIncompleteBeta, .gammaInvCDF, .betaInvCDF:
-            false
-        }
-    }
-
     public func evaluateUnary(_ x: Double) -> Double {
         switch self {
         case .normalCDF:
@@ -63,7 +11,7 @@ extension SpecialFunctionID {
         case .standardNormalInvCDF:
             SIMDDistributions.standardNormalInvCDF(x)
 
-        case .studentTCDF, .regularizedLowerGamma, .regularizedIncompleteBeta,
+        case .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .regularizedIncompleteBeta,
             .gammaInvCDF, .betaInvCDF, .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
             preconditionFailure("\(self) is not unary")
         }
@@ -77,7 +25,7 @@ extension SpecialFunctionID {
         case .standardNormalInvCDF:
             SIMDDistributions.standardNormalInvCDF(x)
 
-        case .studentTCDF, .regularizedLowerGamma, .regularizedIncompleteBeta,
+        case .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .regularizedIncompleteBeta,
             .gammaInvCDF, .betaInvCDF, .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
             preconditionFailure("\(self) is not unary")
         }
@@ -91,7 +39,7 @@ extension SpecialFunctionID {
         case .standardNormalInvCDF:
             SIMDDistributions.standardNormalInvCDF(x)
 
-        case .studentTCDF, .regularizedLowerGamma, .regularizedIncompleteBeta,
+        case .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .regularizedIncompleteBeta,
             .gammaInvCDF, .betaInvCDF, .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
             preconditionFailure("\(self) is not unary")
         }
@@ -105,7 +53,7 @@ extension SpecialFunctionID {
         case .standardNormalInvCDF:
             SIMDDistributions.standardNormalInvCDF(x)
 
-        case .studentTCDF, .regularizedLowerGamma, .regularizedIncompleteBeta,
+        case .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .regularizedIncompleteBeta,
             .gammaInvCDF, .betaInvCDF, .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
             preconditionFailure("\(self) is not unary")
         }
@@ -118,6 +66,9 @@ extension SpecialFunctionID {
 
         case .regularizedLowerGamma:
             SIMDDistributions.regularizedLowerGamma(x: a, shape: b)
+
+        case .regularizedUpperGamma:
+            SIMDDistributions.regularizedUpperGamma(x: a, shape: b)
 
         case .gammaInvCDF:
             SIMDDistributions.gammaInvCDF(u: a, shape: b)
@@ -139,6 +90,9 @@ extension SpecialFunctionID {
         case .regularizedLowerGamma:
             SIMDDistributions.regularizedLowerGamma(x: a, shape: b)
 
+        case .regularizedUpperGamma:
+            SIMDDistributions.regularizedUpperGamma(x: a, shape: b)
+
         case .gammaInvCDF:
             SIMDDistributions.gammaInvCDF(u: a, shape: b)
 
@@ -159,6 +113,9 @@ extension SpecialFunctionID {
         case .regularizedLowerGamma:
             SIMDDistributions.regularizedLowerGamma(x: a, shape: b)
 
+        case .regularizedUpperGamma:
+            SIMDDistributions.regularizedUpperGamma(x: a, shape: b)
+
         case .gammaInvCDF:
             SIMDDistributions.gammaInvCDF(u: a, shape: b)
 
@@ -178,6 +135,9 @@ extension SpecialFunctionID {
 
         case .regularizedLowerGamma:
             SIMDDistributions.regularizedLowerGamma(x: a, shape: b)
+
+        case .regularizedUpperGamma:
+            SIMDDistributions.regularizedUpperGamma(x: a, shape: b)
 
         case .gammaInvCDF:
             SIMDDistributions.gammaInvCDF(u: a, shape: b)
@@ -206,7 +166,7 @@ extension SpecialFunctionID {
             SIMDDistributions.negBinomialInvCDF(u: a, successes: b, probability: c)
 
         case .normalCDF, .standardNormalInvCDF, .studentTCDF,
-            .regularizedLowerGamma, .gammaInvCDF, .poissonInvCDF:
+            .regularizedLowerGamma, .regularizedUpperGamma, .gammaInvCDF, .poissonInvCDF:
             preconditionFailure("\(self) is not ternary")
         }
     }
@@ -226,7 +186,7 @@ extension SpecialFunctionID {
             SIMDDistributions.negBinomialInvCDF(u: a, successes: b, probability: c)
 
         case .normalCDF, .standardNormalInvCDF, .studentTCDF,
-            .regularizedLowerGamma, .gammaInvCDF, .poissonInvCDF:
+            .regularizedLowerGamma, .regularizedUpperGamma, .gammaInvCDF, .poissonInvCDF:
             preconditionFailure("\(self) is not ternary")
         }
     }
@@ -246,7 +206,7 @@ extension SpecialFunctionID {
             SIMDDistributions.negBinomialInvCDF(u: a, successes: b, probability: c)
 
         case .normalCDF, .standardNormalInvCDF, .studentTCDF,
-            .regularizedLowerGamma, .gammaInvCDF, .poissonInvCDF:
+            .regularizedLowerGamma, .regularizedUpperGamma, .gammaInvCDF, .poissonInvCDF:
             preconditionFailure("\(self) is not ternary")
         }
     }
@@ -266,7 +226,7 @@ extension SpecialFunctionID {
             SIMDDistributions.negBinomialInvCDF(u: a, successes: b, probability: c)
 
         case .normalCDF, .standardNormalInvCDF, .studentTCDF,
-            .regularizedLowerGamma, .gammaInvCDF, .poissonInvCDF:
+            .regularizedLowerGamma, .regularizedUpperGamma, .gammaInvCDF, .poissonInvCDF:
             preconditionFailure("\(self) is not ternary")
         }
     }

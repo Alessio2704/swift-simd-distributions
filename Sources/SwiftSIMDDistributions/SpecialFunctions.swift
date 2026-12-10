@@ -111,6 +111,36 @@ extension SIMDDistributions {
         )
     }
 
+    /// Regularized upper incomplete gamma `Q(shape, x) = Gamma(shape, x) / Gamma(shape)`.
+    @inline(__always)
+    public static func regularizedUpperGamma(x: Double, shape: Double) -> Double {
+        regularizedUpperGamma(x: SIMD2<Double>(repeating: x), shape: SIMD2<Double>(repeating: shape))[0]
+    }
+
+    /// Regularized upper incomplete gamma `Q(shape, x)` across 2 lanes.
+    @inline(__always)
+    public static func regularizedUpperGamma(x: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
+        SpecialFunctionKernels.regularizedUpperGamma(x: x, shape: shape)
+    }
+
+    /// Regularized upper incomplete gamma `Q(shape, x)` across 4 lanes.
+    @inline(__always)
+    public static func regularizedUpperGamma(x: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
+        SIMD4<Double>(
+            lowHalf: regularizedUpperGamma(x: x.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedUpperGamma(x: x.highHalf, shape: shape.highHalf)
+        )
+    }
+
+    /// Regularized upper incomplete gamma `Q(shape, x)` across 8 lanes.
+    @inline(__always)
+    public static func regularizedUpperGamma(x: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
+        SIMD8<Double>(
+            lowHalf: regularizedUpperGamma(x: x.lowHalf, shape: shape.lowHalf),
+            highHalf: regularizedUpperGamma(x: x.highHalf, shape: shape.highHalf)
+        )
+    }
+
     /// Regularized incomplete beta `I_x(alpha, beta)`.
     @inline(__always)
     public static func regularizedIncompleteBeta(x: Double, alpha: Double, beta: Double) -> Double {
@@ -422,22 +452,6 @@ extension SpecialFunctionKernels {
     @inline(__always)
     static func regularizedUpperGamma(x: SIMD2<Double>, shape: SIMD2<Double>) -> SIMD2<Double> {
         regularizedGammaSIMD2(x: x, shape: shape, useUpper: true)
-    }
-
-    @inline(__always)
-    static func regularizedUpperGamma(x: SIMD4<Double>, shape: SIMD4<Double>) -> SIMD4<Double> {
-        SIMD4<Double>(
-            lowHalf: regularizedUpperGamma(x: x.lowHalf, shape: shape.lowHalf),
-            highHalf: regularizedUpperGamma(x: x.highHalf, shape: shape.highHalf)
-        )
-    }
-
-    @inline(__always)
-    static func regularizedUpperGamma(x: SIMD8<Double>, shape: SIMD8<Double>) -> SIMD8<Double> {
-        SIMD8<Double>(
-            lowHalf: regularizedUpperGamma(x: x.lowHalf, shape: shape.lowHalf),
-            highHalf: regularizedUpperGamma(x: x.highHalf, shape: shape.highHalf)
-        )
     }
 
     @inline(__always)

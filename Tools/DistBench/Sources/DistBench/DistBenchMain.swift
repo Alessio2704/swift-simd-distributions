@@ -1,7 +1,7 @@
 import Dispatch
 import DistBenchCore
 import Foundation
-import SwiftSIMDDistributionsTestSupport
+import SwiftSIMDDistributions
 
 #if canImport(Darwin)
     import Darwin
@@ -26,13 +26,13 @@ enum DistBenchMain {
             retryBelow = parsed
         }
 
-        let widths: [StatEvaluationWidth] =
+        let widths: [EvaluationWidth] =
             if allWidths {
-                StatEvaluationWidth.allCases
+                EvaluationWidth.allCases
             } else if isQuick {
-                [.lanes8]
+                [.simd(.lanes8)]
             } else {
-                [.lanes2, .lanes4, .lanes8]
+                SIMDVectorWidth.allCases.map(EvaluationWidth.simd)
             }
 
         let startNs = DispatchTime.now().uptimeNanoseconds

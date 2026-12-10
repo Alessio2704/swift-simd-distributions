@@ -1,7 +1,7 @@
 import CDistBenchBridge
 import Dispatch
 public import SwiftSIMDDistributions
-public import SwiftSIMDDistributionsTestSupport
+import SwiftSIMDDistributionsTestSupport
 
 // MARK: - Distribution Sampling Throughput & GSL Baseline Parity
 
@@ -9,7 +9,7 @@ extension DistBenchRunner {
     public static func runDistributionBenchmark(
         _ id: DistributionID,
         mode: DistBenchMode,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         isQuick: Bool,
         retryBelowRatio: Double = 0.0
     ) -> DistBenchmarkOutcome {
@@ -25,7 +25,7 @@ extension DistBenchRunner {
     private static func measureDistribution(
         _ id: DistributionID,
         mode: DistBenchMode,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         count: Int
     ) -> DistBenchmarkOutcome {
         let idx = distributionIndex(id)
@@ -70,15 +70,15 @@ extension DistBenchRunner {
     private static func evalDist(
         id: DistributionID,
         mode: DistBenchMode,
-        width: StatEvaluationWidth,
+        width: EvaluationWidth,
         iters: Int,
         rng: inout DualXoshiro256StarStar
     ) -> Double {
         switch width {
         case .scalar: evalDistScalar(id: id, iters: iters, rng: &rng)
-        case .lanes2: evalDistSIMD2(id: id, mode: mode, iters: iters, rng: &rng)
-        case .lanes4: evalDistSIMD4(id: id, mode: mode, iters: iters, rng: &rng)
-        case .lanes8: evalDistSIMD8(id: id, mode: mode, iters: iters, rng: &rng)
+        case .simd(.lanes2): evalDistSIMD2(id: id, mode: mode, iters: iters, rng: &rng)
+        case .simd(.lanes4): evalDistSIMD4(id: id, mode: mode, iters: iters, rng: &rng)
+        case .simd(.lanes8): evalDistSIMD8(id: id, mode: mode, iters: iters, rng: &rng)
         }
     }
 

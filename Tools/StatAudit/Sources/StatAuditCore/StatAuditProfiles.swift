@@ -60,7 +60,7 @@ public enum StatAuditProfiles {
                 ]
             )
 
-        case .studentTCDF, .regularizedLowerGamma, .regularizedIncompleteBeta,
+        case .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma, .regularizedIncompleteBeta,
             .gammaInvCDF, .betaInvCDF, .poissonInvCDF, .binomialInvCDF, .negBinomialInvCDF:
             preconditionFailure("\(fn) is not unary")
         }
@@ -90,25 +90,10 @@ public enum StatAuditProfiles {
             )
 
         case .regularizedLowerGamma:
-            return StatBinaryAuditProfile(
-                maxULP: 5000,
-                nearZeroAbsTol: 1.0e-300,
-                referenceEvaluator: { stat_mpfr_reg_lower_gamma($0, $1) },
-                sampleGenerator: { StatDomainSamplers.regularizedLowerGammaSamples(count: $0) },
-                goldenAnchors: [
-                    StatAnchorVector([0.001, 0.2], label: "sub1_small_x"),
-                    StatAnchorVector([0.5, 0.5], label: "half_half"),
-                    StatAnchorVector([3.0, 3.0], label: "center_3_3"),
-                    StatAnchorVector([10.0, 2.5], label: "cf_branch"),
-                    StatAnchorVector([500.0, 500.0], label: "large_500_500"),
-                    StatAnchorVector([100.0, 0.5], label: "sub1_deep_tail"),
-                    StatAnchorVector([0.0, 2.0], label: "x_zero"),
-                    StatAnchorVector([-1.0, 2.0], label: "x_neg"),
-                    StatAnchorVector([.infinity, 2.0], label: "x_inf"),
-                    StatAnchorVector([1.0, 0.0], label: "invalid_shape_zero"),
-                    StatAnchorVector([.nan, 2.0], label: "nan_x")
-                ]
-            )
+            return gammaBinaryProfile(isUpper: false)
+
+        case .regularizedUpperGamma:
+            return gammaBinaryProfile(isUpper: true)
 
         case .gammaInvCDF:
             return StatBinaryAuditProfile(
@@ -156,6 +141,28 @@ public enum StatAuditProfiles {
             .betaInvCDF, .binomialInvCDF, .negBinomialInvCDF:
             preconditionFailure("\(fn) is not binary")
         }
+    }
+
+    private static func gammaBinaryProfile(isUpper: Bool) -> StatBinaryAuditProfile {
+        StatBinaryAuditProfile(
+            maxULP: 5000,
+            nearZeroAbsTol: 1.0e-300,
+            referenceEvaluator: { isUpper ? stat_mpfr_reg_upper_gamma($0, $1) : stat_mpfr_reg_lower_gamma($0, $1) },
+            sampleGenerator: { StatDomainSamplers.regularizedLowerGammaSamples(count: $0) },
+            goldenAnchors: [
+                StatAnchorVector([0.001, 0.2], label: "sub1_small_x"),
+                StatAnchorVector([0.5, 0.5], label: "half_half"),
+                StatAnchorVector([3.0, 3.0], label: "center_3_3"),
+                StatAnchorVector([10.0, 2.5], label: "cf_branch"),
+                StatAnchorVector([500.0, 500.0], label: "large_500_500"),
+                StatAnchorVector([100.0, 0.5], label: "sub1_deep_tail"),
+                StatAnchorVector([0.0, 2.0], label: "x_zero"),
+                StatAnchorVector([-1.0, 2.0], label: "x_neg"),
+                StatAnchorVector([.infinity, 2.0], label: "x_inf"),
+                StatAnchorVector([1.0, 0.0], label: "invalid_shape_zero"),
+                StatAnchorVector([.nan, 2.0], label: "nan_x")
+            ]
+        )
     }
 }
 
@@ -244,7 +251,7 @@ extension StatAuditProfiles {
                 ]
             )
 
-        case .normalCDF, .standardNormalInvCDF, .studentTCDF, .regularizedLowerGamma,
+        case .normalCDF, .standardNormalInvCDF, .studentTCDF, .regularizedLowerGamma, .regularizedUpperGamma,
             .gammaInvCDF, .poissonInvCDF:
             preconditionFailure("\(fn) is not ternary")
         }

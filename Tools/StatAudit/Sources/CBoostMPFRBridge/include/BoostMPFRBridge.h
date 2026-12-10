@@ -11,6 +11,7 @@ double stat_mpfr_normal_cdf(double x);
 double stat_mpfr_std_normal_inv_cdf(double u);
 double stat_mpfr_student_t_cdf(double t, double df);
 double stat_mpfr_reg_lower_gamma(double x, double shape);
+double stat_mpfr_reg_upper_gamma(double x, double shape);
 double stat_mpfr_reg_incomplete_beta(double x, double alpha, double beta);
 
 double stat_mpfr_gamma_inv_cdf(double u, double shape);

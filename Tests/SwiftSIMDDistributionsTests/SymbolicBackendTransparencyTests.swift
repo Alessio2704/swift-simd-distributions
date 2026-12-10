@@ -22,7 +22,6 @@ private indirect enum ASTExpr: Sendable {
     case log1p(Self)
     case sqrt(Self)
     case floor(Self)
-    case erfc(Self)
     case min(Self, Self)
     case max(Self, Self)
     case clamp(Self, Self, Self)
@@ -81,7 +80,6 @@ private struct FoldingBackend: DistributionBackend {
     static func log1p(_ x: Value) -> Value { SymbolicValue(expr: .log1p(x.expr)) }
     static func sqrt(_ x: Value) -> Value { SymbolicValue(expr: .sqrt(x.expr)) }
     static func floor(_ x: Value) -> Value { SymbolicValue(expr: .floor(x.expr)) }
-    static func erfc(_ x: Value) -> Value { SymbolicValue(expr: .erfc(x.expr)) }
     static func min(_ lhs: Value, _ rhs: Value) -> Value { SymbolicValue(expr: .min(lhs.expr, rhs.expr)) }
     static func max(_ lhs: Value, _ rhs: Value) -> Value { SymbolicValue(expr: .max(lhs.expr, rhs.expr)) }
     static func clamp(_ x: Value, min: Value, max: Value) -> Value {
@@ -189,7 +187,6 @@ private struct DynamicSymbolicBackend: DistributionBackend {
     static func log1p(_ x: Value) -> Value { FoldingBackend.log1p(x) }
     static func sqrt(_ x: Value) -> Value { FoldingBackend.sqrt(x) }
     static func floor(_ x: Value) -> Value { FoldingBackend.floor(x) }
-    static func erfc(_ x: Value) -> Value { FoldingBackend.erfc(x) }
     static func min(_ lhs: Value, _ rhs: Value) -> Value { FoldingBackend.min(lhs, rhs) }
     static func max(_ lhs: Value, _ rhs: Value) -> Value { FoldingBackend.max(lhs, rhs) }
     static func clamp(_ x: Value, min: Value, max: Value) -> Value { FoldingBackend.clamp(x, min: min, max: max) }
@@ -365,7 +362,6 @@ private enum ASTInterpreter {
         case let .log1p(x): SIMDDistributionBackend<SIMD8<Double>>.log1p(evalExpr(x, using: &backend, cache: &cache))
         case let .sqrt(x): SIMDDistributionBackend<SIMD8<Double>>.sqrt(evalExpr(x, using: &backend, cache: &cache))
         case let .floor(x): SIMDDistributionBackend<SIMD8<Double>>.floor(evalExpr(x, using: &backend, cache: &cache))
-        case let .erfc(x): SIMDDistributionBackend<SIMD8<Double>>.erfc(evalExpr(x, using: &backend, cache: &cache))
 
         case let .min(a, b):
             SIMDDistributionBackend<SIMD8<Double>>.min(
@@ -492,7 +488,7 @@ extension ASTInterpreter {
             return countSelects(a) + countSelects(b)
 
         case let .neg(x), let .exp(x), let .expm1(x), let .log(x), let .log1p(x), let .sqrt(x), let .floor(x),
-            let .erfc(x), let .normalCDF(x), let .standardNormalInvCDF(x):
+            let .normalCDF(x), let .standardNormalInvCDF(x):
             return countSelects(x)
 
         case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),
@@ -520,7 +516,7 @@ extension ASTInterpreter {
         case let .neg(x), let .exp(x), let .expm1(x), let .log(x), let .log1p(x), let .sqrt(x), let .floor(x):
             return countSpecialInvNormal(x)
 
-        case let .erfc(x), let .normalCDF(x), let .standardNormalInvCDF(x):
+        case let .normalCDF(x), let .standardNormalInvCDF(x):
             return 1 + countSpecialInvNormal(x)
 
         case let .clamp(a, b, c), let .regularizedIncompleteBeta(a, b, c),
