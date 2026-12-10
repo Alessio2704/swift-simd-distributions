@@ -9,7 +9,7 @@ private struct TernaryGoldenCase {
 }
 
 @Suite("Independent 65-Digit Golden Vector Oracles")
-struct SpecialAndQuantileGoldenTests {
+struct SpecialFunctionGoldenTests {
     @Test(
         "Every SpecialFunctionID matches independent 65-digit golden vectors",
         arguments: SpecialFunctionID.allCases
