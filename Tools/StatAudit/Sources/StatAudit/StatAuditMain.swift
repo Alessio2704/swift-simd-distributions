@@ -82,7 +82,9 @@ enum StatAuditMain {
 
         if let outDir = emitGoldenDir {
             let byFn = Dictionary(uniqueKeysWithValues: cards.map { ($0.function, $0) })
-            try StatGoldenCorpusEmitter.emitGoldenCorpus(to: outDir, scorecardsByFunction: byFn)
+            let byDist = Dictionary(uniqueKeysWithValues: distCards.map { ($0.key, $0) })
+            try StatGoldenCorpusEmitter.emitGoldenCorpus(
+                to: outDir, scorecardsByFunction: byFn, scorecardsByDistribution: byDist)
             print("\nEmitted Boost.Math + MPFR golden vectors to \(outDir)/\(StatGoldenCorpusEmitter.goldenFileName)")
         }
 

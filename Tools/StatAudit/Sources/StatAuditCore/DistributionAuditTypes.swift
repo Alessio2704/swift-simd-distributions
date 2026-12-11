@@ -61,18 +61,53 @@ public struct DistributionSamplePoint: Sendable {
     }
 }
 
+public struct DistributionGoldenPoint: Sendable {
+    public let argBits: [UInt64]
+    public let weightBits: [UInt64]
+    public let valueBits: [UInt64]
+    public let expectedBits: UInt64
+    public let relErr: Double
+    public let ulp: UInt64
+    public let label: String
+
+    public init(
+        argBits: [UInt64],
+        weightBits: [UInt64] = [],
+        valueBits: [UInt64] = [],
+        expectedBits: UInt64,
+        relErr: Double,
+        ulp: UInt64,
+        label: String
+    ) {
+        self.argBits = argBits
+        self.weightBits = weightBits
+        self.valueBits = valueBits
+        self.expectedBits = expectedBits
+        self.relErr = relErr
+        self.ulp = ulp
+        self.label = label
+    }
+
+    public var uniqueKey: [UInt64] {
+        argBits + weightBits + valueBits
+    }
+}
+
 public struct DistributionAuditScorecard: Sendable {
     public let key: DistributionAuditKey
     public let totalEvaluations: Int
     public let observedMaxRelErr: Double
     public let contractMaxULP: UInt64
     public let nearZeroAbsTol: Double
+    public let isDiscreteExact: Bool
     public let observedMaxULP: UInt64
     public let exactRoundedCount: Int
     public let crossWidthMismatchCount: Int
     public let specialValueMismatchCount: Int
     public let errorViolationCount: Int
     public let worstInputDescription: String
+    public let anchorVectors: [DistributionGoldenPoint]
+    public let topWorstPoints: [DistributionGoldenPoint]
 
     public var exactRoundedPercent: Double {
         guard totalEvaluations > 0 else { return 0.0 }

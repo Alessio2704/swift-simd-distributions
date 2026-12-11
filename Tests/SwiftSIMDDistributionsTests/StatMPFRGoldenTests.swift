@@ -3,7 +3,7 @@ import SwiftSIMDDistributionsTestSupport
 import Testing
 
 @Suite("Independent Boost.Math + GNU MPFR Golden Corpus")
-struct SpecialFunctionGoldenTests {
+struct StatMPFRGoldenTests {
     @Test(
         "Every SpecialFunctionID matches Boost.Math + MPFR golden corpus across Double, SIMD2, SIMD4, and SIMD8",
         arguments: SpecialFunctionID.allCases
@@ -19,6 +19,15 @@ struct SpecialFunctionGoldenTests {
         case .ternary:
             verifyTernaryCorpus(fn)
         }
+    }
+
+    @Test(
+        "Every scalar DistributionID matches Boost.Math + MPFR golden corpus across CDF, InvCDF, and Double/SIMD2/4/8",
+        arguments: DistributionID.scalarCorrelatableCases
+    )
+    func verifyDerivedDistributionGoldenCorpus(id: DistributionID) {
+        verifyDerivedVectors(id: id, isInvCDF: false, vectors: id.cdfGoldenVectors)
+        verifyDerivedVectors(id: id, isInvCDF: true, vectors: id.invCDFGoldenVectors)
     }
 
     @Test("Mixed-lane SIMD2 special functions have zero cross-lane contamination")
@@ -45,6 +54,41 @@ struct SpecialFunctionGoldenTests {
         let tMix = SIMDDistributions.studentTCDF(SIMD2(-2.5, .infinity), df: SIMD2(3.0, 3.0))
         #expect(Swift.abs(tMix[0] - SIMDDistributions.studentTCDF(-2.5, df: 3.0)) <= 1.0e-14)
         #expect(tMix[1] == 1.0)
+    }
+
+    private func verifyDerivedVectors(
+        id: DistributionID,
+        isInvCDF: Bool,
+        vectors: [DerivedStatGoldenVector]
+    ) {
+        let kindName = isInvCDF ? "InvCDF" : "CDF"
+        #expect(!vectors.isEmpty, "\(id.rawValue).\(kindName) must declare MPFR golden vectors")
+        for vector in vectors {
+            for width in EvaluationWidth.allCases {
+                let actual = id.evaluateDerived(isInvCDF: isInvCDF, vector: vector, width: width)
+                let res = statMatchesReference(
+                    actual: actual, expectedBits: vector.expectedBits,
+                    maxULP: vector.maxULP, nearZeroAbsTol: vector.nearZeroAbsTol,
+                    isDiscreteExact: vector.isDiscreteExact)
+                #expect(
+                    res.passed,
+                    "\(id.rawValue).\(kindName) \(width.swiftTypeName) failed '\(vector.label)' (ulp=\(res.ulp))")
+            }
+        }
+        for base in stride(from: 0, to: vectors.count, by: 8) {
+            let batch = (0..<8).map { vectors[(base + $0) % vectors.count] }
+            let out8 = isInvCDF ? id.evaluateDerivedInvCDF8(batch) : id.evaluateDerivedCDF8(batch)
+            for lane in 0..<Swift.min(8, vectors.count - base) {
+                let vec = vectors[base + lane]
+                let res = statMatchesReference(
+                    actual: out8[lane], expectedBits: vec.expectedBits,
+                    maxULP: vec.maxULP, nearZeroAbsTol: vec.nearZeroAbsTol,
+                    isDiscreteExact: vec.isDiscreteExact)
+                #expect(
+                    res.passed,
+                    "\(id.rawValue).\(kindName) mixed-lane SIMD8 failed '\(vec.label)' (ulp=\(res.ulp))")
+            }
+        }
     }
 
     private func verifyUnaryCorpus(_ fn: SpecialFunctionID) {

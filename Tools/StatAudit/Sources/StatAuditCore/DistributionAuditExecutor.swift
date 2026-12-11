@@ -25,6 +25,7 @@ public enum DistributionAuditExecutor {
     ) async -> DistributionAuditScorecard {
         let profile = DistributionAuditProfiles.profile(for: key)
         let inputs = profile.sampleGenerator(samplesPerOp)
+        let anchors = collectAnchors(profile: profile, inputs: inputs)
         let slices = splitChunks(inputs, chunkSize: parallelChunkSize)
         return await withTaskGroup(of: DistributionAuditScorecard.self) { group in
             for slice in slices {
@@ -34,7 +35,7 @@ public enum DistributionAuditExecutor {
             }
             var partials: [DistributionAuditScorecard] = []
             for await card in group { partials.append(card) }
-            return mergeScorecards(partials)
+            return mergeScorecards(partials, anchors: anchors)
         }
     }
 
@@ -44,17 +45,20 @@ public enum DistributionAuditExecutor {
     ) -> DistributionAuditScorecard {
         let profile = DistributionAuditProfiles.profile(for: key)
         let inputs = profile.sampleGenerator(samplesPerOp)
-        return auditWithProfile(profile, inputs: inputs)
+        let anchors = collectAnchors(profile: profile, inputs: inputs)
+        return auditWithProfile(profile, inputs: inputs, anchors: anchors)
     }
 
     public static func auditWithProfile(
         _ profile: DistributionAuditProfile,
-        inputs: [DistributionSamplePoint]
+        inputs: [DistributionSamplePoint],
+        anchors: [DistributionGoldenPoint] = []
     ) -> DistributionAuditScorecard {
         var acc = DistributionAuditAccumulator(
             key: profile.key,
             contractMaxULP: profile.maxULP,
-            nearZeroAbsTol: profile.nearZeroAbsTol
+            nearZeroAbsTol: profile.nearZeroAbsTol,
+            isDiscreteExact: profile.isDiscreteExact
         )
         var idx = 0
         while idx < inputs.count {
@@ -71,19 +75,48 @@ public enum DistributionAuditExecutor {
                 let v8 = out8[lane]
                 let boundaryOK = profile.discreteBoundaryCheck?(pt, v8, expected) ?? false
                 acc.record(
-                    inputDesc: pt.description,
+                    point: pt,
                     expected: expected,
                     v1: v1,
                     v2: v2,
                     v4: v4,
                     v8: v8,
-                    isDiscreteExact: profile.isDiscreteExact,
                     isDiscreteBoundaryMatch: boundaryOK
                 )
             }
             idx += 8
         }
-        return acc.finalize()
+        return acc.finalize(anchors: anchors)
+    }
+
+    private static func collectAnchors(
+        profile: DistributionAuditProfile,
+        inputs: [DistributionSamplePoint]
+    ) -> [DistributionGoldenPoint] {
+        var out: [DistributionGoldenPoint] = []
+        let limit = Swift.min(12, inputs.count)
+        for idx in 0..<limit {
+            let pt = inputs[idx]
+            let expected = profile.referenceEvaluator(pt)
+            let v8 = profile.eval8(Array(repeating: pt, count: 8))[0]
+            if profile.discreteBoundaryCheck?(pt, v8, expected) == true {
+                continue
+            }
+            let rawDesc = String(pt.description.filter { $0 != "\"" && $0 != "\\" })
+            let label = (!rawDesc.isEmpty && rawDesc.count <= 24) ? rawDesc : "sample_\(idx + 1)"
+            out.append(
+                DistributionGoldenPoint(
+                    argBits: pt.args.map(\.bitPattern),
+                    weightBits: pt.weights.map(\.bitPattern),
+                    valueBits: pt.values.map(\.bitPattern),
+                    expectedBits: expected.bitPattern,
+                    relErr: 0.0,
+                    ulp: 0,
+                    label: label
+                )
+            )
+        }
+        return out
     }
 
     private static func splitChunks<T>(_ items: [T], chunkSize: Int) -> [[T]] {
@@ -96,14 +129,18 @@ public enum DistributionAuditExecutor {
         (0..<8).map { offset in items[Swift.min(start + offset, items.count - 1)] }
     }
 
-    private static func mergeScorecards(_ partials: [DistributionAuditScorecard]) -> DistributionAuditScorecard {
+    private static func mergeScorecards(
+        _ partials: [DistributionAuditScorecard],
+        anchors: [DistributionGoldenPoint]
+    ) -> DistributionAuditScorecard {
         var acc = DistributionAuditAccumulator(
             key: partials[0].key,
             contractMaxULP: partials[0].contractMaxULP,
-            nearZeroAbsTol: partials[0].nearZeroAbsTol
+            nearZeroAbsTol: partials[0].nearZeroAbsTol,
+            isDiscreteExact: partials[0].isDiscreteExact
         )
         for card in partials { acc.merge(card) }
-        return acc.finalize()
+        return acc.finalize(anchors: anchors)
     }
 }
 
@@ -111,6 +148,7 @@ private struct DistributionAuditAccumulator {
     let key: DistributionAuditKey
     let contractMaxULP: UInt64
     let nearZeroAbsTol: Double
+    let isDiscreteExact: Bool
     var totalEvaluations = 0
     var observedMaxRelErr = 0.0
     var observedMaxULP: UInt64 = 0
@@ -119,15 +157,15 @@ private struct DistributionAuditAccumulator {
     var specialValueMismatchCount = 0
     var errorViolationCount = 0
     var worstInputDescription = "none"
+    var topWorstPoints: [DistributionGoldenPoint] = []
 
     mutating func record(
-        inputDesc: String,
+        point: DistributionSamplePoint,
         expected: Double,
         v1: Double,
         v2: Double,
         v4: Double,
         v8: Double,
-        isDiscreteExact: Bool,
         isDiscreteBoundaryMatch: Bool
     ) {
         totalEvaluations += 1
@@ -143,7 +181,7 @@ private struct DistributionAuditAccumulator {
         )
         if match.isSpecialMismatch {
             specialValueMismatchCount += 1
-            if worstInputDescription == "none" { worstInputDescription = inputDesc }
+            if worstInputDescription == "none" { worstInputDescription = point.description }
             return
         }
         if expected.isFinite, v8.isFinite {
@@ -152,11 +190,22 @@ private struct DistributionAuditAccumulator {
                 if !match.passed || Swift.abs(expected) > nearZeroAbsTol {
                     if match.ulp > observedMaxULP {
                         observedMaxULP = match.ulp
-                        worstInputDescription = inputDesc
+                        worstInputDescription = point.description
                     }
                     if match.relErr > observedMaxRelErr {
                         observedMaxRelErr = match.relErr
                     }
+                    recordWorst(
+                        DistributionGoldenPoint(
+                            argBits: point.args.map(\.bitPattern),
+                            weightBits: point.weights.map(\.bitPattern),
+                            valueBits: point.values.map(\.bitPattern),
+                            expectedBits: expected.bitPattern,
+                            relErr: match.relErr,
+                            ulp: match.ulp,
+                            label: "worst"
+                        )
+                    )
                 }
                 if !match.passed { errorViolationCount += 1 }
             }
@@ -176,6 +225,22 @@ private struct DistributionAuditAccumulator {
         } else if worstInputDescription == "none", card.worstInputDescription != "none" {
             worstInputDescription = card.worstInputDescription
         }
+        for pt in card.topWorstPoints { recordWorst(pt) }
+    }
+
+    private mutating func recordWorst(_ point: DistributionGoldenPoint) {
+        let pointKey = point.uniqueKey
+        if let idx = topWorstPoints.firstIndex(where: { $0.uniqueKey == pointKey }) {
+            if point.ulp > topWorstPoints[idx].ulp { topWorstPoints[idx] = point }
+            return
+        }
+        topWorstPoints.append(point)
+        topWorstPoints.sort { lhs, rhs in
+            if lhs.ulp != rhs.ulp { return lhs.ulp > rhs.ulp }
+            if lhs.relErr != rhs.relErr { return lhs.relErr > rhs.relErr }
+            return lhs.uniqueKey.lexicographicallyPrecedes(rhs.uniqueKey)
+        }
+        if topWorstPoints.count > 8 { topWorstPoints.removeLast() }
     }
 
     private func widthsAgree(v1: Double, v2: Double, v4: Double, v8: Double) -> Bool {
@@ -192,19 +257,22 @@ private struct DistributionAuditAccumulator {
             && statULPDistance(v2, v8) <= tol
     }
 
-    func finalize() -> DistributionAuditScorecard {
+    func finalize(anchors: [DistributionGoldenPoint]) -> DistributionAuditScorecard {
         DistributionAuditScorecard(
             key: key,
             totalEvaluations: totalEvaluations,
             observedMaxRelErr: observedMaxRelErr,
             contractMaxULP: contractMaxULP,
             nearZeroAbsTol: nearZeroAbsTol,
+            isDiscreteExact: isDiscreteExact,
             observedMaxULP: observedMaxULP,
             exactRoundedCount: exactRoundedCount,
             crossWidthMismatchCount: crossWidthMismatchCount,
             specialValueMismatchCount: specialValueMismatchCount,
             errorViolationCount: errorViolationCount,
-            worstInputDescription: worstInputDescription
+            worstInputDescription: worstInputDescription,
+            anchorVectors: anchors,
+            topWorstPoints: topWorstPoints
         )
     }
 }

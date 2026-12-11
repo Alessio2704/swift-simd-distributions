@@ -90,6 +90,42 @@ public struct TernaryStatGoldenVector: Sendable {
     public var expected: Double { Double(bitPattern: expectedBits) }
 }
 
+/// A single derived distribution CDF or InvCDF test vector certified against Boost.Math + GNU MPFR.
+public struct DerivedStatGoldenVector: Sendable {
+    public let argBits: [UInt64]
+    public let weightBits: [UInt64]
+    public let valueBits: [UInt64]
+    public let expectedBits: UInt64
+    public let maxULP: UInt64
+    public let nearZeroAbsTol: Double
+    public let isDiscreteExact: Bool
+    public let label: String
+
+    public init(
+        argBits: [UInt64],
+        weightBits: [UInt64] = [],
+        valueBits: [UInt64] = [],
+        expectedBits: UInt64,
+        maxULP: UInt64,
+        nearZeroAbsTol: Double,
+        isDiscreteExact: Bool = false,
+        label: String
+    ) {
+        self.argBits = argBits
+        self.weightBits = weightBits
+        self.valueBits = valueBits
+        self.expectedBits = expectedBits
+        self.maxULP = maxULP
+        self.nearZeroAbsTol = nearZeroAbsTol
+        self.isDiscreteExact = isDiscreteExact
+        self.label = label
+    }
+
+    public var args: [Double] { argBits.map(Double.init(bitPattern:)) }
+    public var weights: [Double] { weightBits.map(Double.init(bitPattern:)) }
+    public var values: [Double] { valueBits.map(Double.init(bitPattern:)) }
+}
+
 /// Exact IEEE-754 Binary64 ULP distance between two finite `Double` values.
 public func statULPDistance(_ lhs: Double, _ rhs: Double) -> UInt64 {
     if lhs == rhs {
